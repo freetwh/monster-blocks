@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffcb7c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>豆豆的积木屋 · Red block, please!</title>
+  <link rel="icon" href="assets/toys/red.webp">
+  <link rel="preload" as="image" href="assets/room.webp">
+  <link rel="preload" as="font" href="assets/fonts/fredoka-600.woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="sound.js"></script>
+  <script defer src="stage.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="volume" viewBox="0 0 32 32">
+        <path fill="currentColor" d="M4 11h4l7-6c1.6-1.3 3-.6 3 1.5v19c0 2-1.6 2.7-3 1.5l-7-6H4q-2 0-2-2v-6q0-2 2-2Z"/>
+        <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M22 11q4 5 0 10m4-15q8 10 0 20"/>
+      </symbol>
+      <symbol id="mute" viewBox="0 0 32 32">
+        <path fill="currentColor" d="M4 11h4l7-6c1.6-1.3 3-.6 3 1.5v19c0 2-1.6 2.7-3 1.5l-7-6H4q-2 0-2-2v-6q0-2 2-2Z"/>
+        <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="m22 12 7 8m0-8-7 8"/>
+      </symbol>
+      <symbol id="expand" viewBox="0 0 32 32">
+        <path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M5 12V7q0-2 2-2h5m8 0h5q2 0 2 2v5M5 20v5q0 2 2 2h5m8 0h5q2 0 2-2v-5"/>
+      </symbol>
+      <symbol id="shrink" viewBox="0 0 32 32">
+        <path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M4 11h5q2 0 2-2V4m10 0v5q0 2 2 2h5M4 21h5q2 0 2 2v5m10 0v-5q0-2 2-2h5"/>
+      </symbol>
+      <symbol id="headphones" viewBox="0 0 32 32">
+        <path d="M4.5 20v-4a11.5 11.5 0 0 1 23 0v4" fill="none" stroke="currentColor" stroke-width="3.6"/>
+        <g fill="currentColor">
+          <rect x="2" y="14" width="9.5" height="14" rx="4"/>
+          <rect x="20.5" y="14" width="9.5" height="14" rx="4"/>
+        </g>
+      </symbol>
+      <symbol id="clap" viewBox="0 0 32 32">
+        <path fill="currentColor" fill-rule="evenodd" d="M3 14h26v11.5Q29 29 25.5 29h-19Q3 29 3 25.5Zm10 4v7l7-3.5Z"/>
+        <path fill="currentColor" d="M2.5 13.5 1.7 10Q1 7 4 6.3L7 5.5l5 5.7ZM10.5 4.7l6-1.3 5 5.7-6 1.3ZM20 2.6l4-1q3-.7 3.6 2.4l.7 3.6-3.3.7Z"/>
+      </symbol>
+      <symbol id="spark" viewBox="0 0 40 46">
+        <path fill="currentColor" d="M17 3Q20-3 23 3C25 14 29 18 37 20Q43 23 37 26C28 28 25 32 23 43Q20 49 17 43C15 32 12 28 3 26Q-3 23 3 20C12 18 15 14 17 3"/>
+      </symbol>
+    </defs>
+  </svg>
+  <main id="game" aria-label="豆豆的积木屋">
+    <div class="room" aria-hidden="true"></div>
+    <div class="table" aria-hidden="true"></div>
+    <header>
+      <nav class="switch" aria-label="选择玩法">
+        <button id="listen" aria-pressed="true"><svg aria-hidden="true"><use href="#headphones"/></svg>听一听</button>
+        <button id="direct" aria-pressed="false"><svg aria-hidden="true"><use href="#clap"/></svg>小导演</button>
+      </nav>
+      <div class="tools">
+        <button class="round" id="sound" aria-label="关闭声音"><svg aria-hidden="true"><use href="#volume"/></svg></button>
+        <button class="round" id="fullscreen" aria-label="全屏" hidden><svg aria-hidden="true"><use href="#expand"/></svg></button>
+      </div>
+    </header>
+
+    <div class="sill-shadow" aria-hidden="true"></div>
+    <div id="actor" aria-hidden="true">
+      <img class="body" src="assets/body.webp" alt="">
+      <div id="faceMask">
+        <div id="head">
+          <img class="fur" src="assets/head.webp" alt="">
+          <svg class="face" viewBox="0 0 1254 1013">
+            <defs>
+              <radialGradient id="white" cx=".44" cy=".4" r=".59">
+                <stop offset=".45" stop-color="#fffef4"/><stop offset=".8" stop-color="#fffcf0"/><stop offset=".97" stop-color="#ece0d3"/><stop offset="1" stop-color="#f9f2df"/>
+              </radialGradient>
+              <linearGradient id="iris" x2=".2" y2="1">
+                <stop stop-color="#372032"/><stop offset=".65" stop-color="#452335"/><stop offset="1" stop-color="#b55a2f"/>
+              </linearGradient>
+              <linearGradient id="pupil" x2=".2" y2="1">
+                <stop stop-color="#493343"/><stop offset=".47" stop-color="#281927"/><stop offset="1" stop-color="#251623"/>
+              </linearGradient>
+              <linearGradient id="gums" x2="0" y2="1">
+                <stop stop-color="#381630"/><stop offset=".62" stop-color="#6b1934"/><stop offset="1" stop-color="#b93747"/>
+              </linearGradient>
+              <linearGradient id="teeth" x2="0" y2="1">
+                <stop stop-color="#eac8ab"/><stop offset=".25" stop-color="#fff6e4"/><stop offset="1" stop-color="#fffef4"/>
+              </linearGradient>
+              <g id="eyeball">
+                <ellipse cy="4" rx="148" ry="159" fill="#088675" opacity=".23"/>
+                <ellipse rx="144" ry="156" fill="url(#white)"/>
+              </g>
+              <g id="brown">
+                <ellipse rx="106" ry="116" fill="url(#iris)" stroke="#3b212a" stroke-width="5"/>
+                <ellipse cy="-10" rx="90" ry="98" fill="url(#pupil)"/>
+                <ellipse cx="-35" cy="-54" rx="33" ry="34" fill="#fff"/>
+                <ellipse cx="26" cy="-19" rx="13" ry="14" fill="#fffef8"/>
+                <path d="M74 57Q61 84 37 92" stroke="#ffc177" opacity=".66" stroke-linecap="round" stroke-width="9" fill="none"/>
+              </g>
+              <path id="smile" d="M474 676Q461 648 498 657Q616 685 754 657Q787 650 777 680C755 764 705 820 623 820Q515 821 474 676"/>
+              <clipPath id="inside"><use href="#smile"/></clipPath>
+            </defs>
+            <g class="brows" fill="#087d72">
+              <path d="M362 327C366 288 441 252 481 283Q499 300 474 304C432 301 407 313 380 335Q360 349 362 327"/>
+              <path d="M889 327C881 290 808 251 769 283Q751 300 776 304C820 301 845 313 871 335Q891 349 889 327"/>
+            </g>
+            <g class="eyes">
+              <use href="#eyeball" x="454" y="479"/>
+              <use href="#eyeball" x="799" y="479"/>
+              <g id="gaze">
+                <use href="#brown" x="469" y="483"/>
+                <use href="#brown" x="784" y="483"/>
+              </g>
+            </g>
+            <g class="squint" fill="none" stroke="#3a252a" stroke-linecap="round" stroke-width="37">
+              <path d="M353 524Q443 388 544 525M704 525Q804 388 898 524"/>
+            </g>
+            <g class="talk">
+              <g class="grin" transform="translate(0 20)">
+                <use href="#smile" fill="url(#gums)" stroke="#52222c" stroke-width="13" stroke-linejoin="round"/>
+                <g clip-path="url(#inside)">
+                  <path fill="url(#teeth)" d="M492 645H570C568 688 554 722 538 720Q517 720 492 645M673 645H750C732 702 714 726 700 719Q682 714 673 645"/>
+                  <path d="M513 828Q526 734 626 762Q723 738 751 828" fill="#ff7181"/>
+                  <path d="M572 778Q586 770 605 772" stroke="#ff9ca3" fill="none" stroke-linecap="round" stroke-width="10"/>
+                </g>
+              </g>
+              <ellipse class="oops" cx="627" cy="734" rx="60" ry="72" fill="url(#gums)" stroke="#52222c" stroke-width="10"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <img class="paw left" src="assets/left.webp" alt="">
+      <img class="paw right" src="assets/right.webp" alt="">
+      <div id="stunt"></div>
+    </div>
+    <button id="tickle" aria-label="点点豆豆，听它再说一遍"></button>
+
+    <section class="bubble" id="bubble" aria-label="豆豆的请求">
+      <svg class="tail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M100 0C75 34 48 60 6 69Q-3 72 6 80Q37 107 100 86Z" fill="currentColor"/>
+      </svg>
+      <div id="words"></div>
+    </section>
+    <div id="tray" role="group" aria-label="桌上的玩具"></div>
+    <div id="answers" role="group" aria-label="猜一猜英文" hidden></div>
+    <div id="effects" aria-hidden="true"></div>
+    <div id="announcement" class="library" role="status" aria-live="polite"></div>
+  </main>
+</body>
+</html>
