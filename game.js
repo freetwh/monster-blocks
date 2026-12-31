@@ -7,9 +7,11 @@ const toys = [
   ['triangle','Triangle',73,'三角形'], ['window','Window',65,'窗户'],
   ['door','Door',62,'门'], ['wood','Wood',78,'木头'],
   ['tree','Tree',65,'树'], ['flower','Flower',53,'花'], ['light','Light',47,'灯'],
-  ['ladder','Ladder',58,'梯子'], ['flag','Flag',59,'旗子']
+  ['ladder','Ladder',58,'梯子'], ['flag','Flag',59,'旗子'],
+  ['sword','Sword',60,'剑'], ['bow','Bow',63,'弓箭'],
+  ['hammer','Hammer',66,'锤子'], ['shield','Shield',66,'盾牌']
 ].map(([id, name, width, zh]) => ({id,name,width,zh}));
-const trays = [toys.slice(0,6), toys.slice(6,11), toys.slice(11)];
+const trays = [toys.slice(0,6), toys.slice(6,11), toys.slice(11,16), toys.slice(16)];
 const book = createBook(toys);
 let page = 0;
 let builder;
@@ -304,11 +306,16 @@ function updateBox() {
   }
 }
 
-function collect(toy, source) {
-  if (book.found.has(toy.id)) return;
-  book.found.add(toy.id);
+function learnToy(id) {
+  if (book.found.has(id)) return false;
+  book.found.add(id);
   if (!book.save()) notify('这次可以玩，进度暂时存不下来');
   updateBox();
+  return true;
+}
+
+function collect(toy, source) {
+  if (!learnToy(toy.id)) return;
   if (!$('collection').open && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const from = source.getBoundingClientRect(), to = $('box').getBoundingClientRect();
     const img = document.createElement('img');
@@ -357,8 +364,8 @@ function changeTray(index, nextMode = mode) {
   sound.preload([request.id, ...list.map(t => t.id), ...list.map(t => 'request-' + t.id)]);
 }
 
-function enterBuild(skipGreeting = false) {
-  if (launching || book.found.size < UNLOCK) return;
+function enterBuild(skipGreeting = false, withBulb = false) {
+  if (launching || (!withBulb && book.found.size < UNLOCK)) return;
   if ($('collection').open) $('collection').close();
   round++;
   stage.reset();
@@ -372,7 +379,7 @@ function enterBuild(skipGreeting = false) {
   phase = 'build';
   try {
     builder ??= createBuilder(book, toys);
-    builder.enter(skipGreeting);
+    builder.enter(skipGreeting,withBulb);
   } catch (err) {
     console.error(err);
     backRoom();
@@ -382,6 +389,8 @@ function enterBuild(skipGreeting = false) {
 
 function backRoom() {
   builder?.leave();
+  $('bulbTool').querySelector('span').textContent = '灯泡小人';
+  $('bulbTool').setAttribute('aria-label','灯泡小人');
   $('playroom').hidden = false;
   $('roomModes').hidden = false;
   document.querySelector('.build-links').hidden = true;
@@ -393,6 +402,12 @@ function backRoom() {
   stage.arrive();
 }
 
+$('bulbTool').onclick = () => {
+  if (launching) return;
+  if (phase==='build') return builder.bulbTool();
+  learnToy('light');
+  enterBuild(true,true);
+};
 $('backRoom').onclick = backRoom;
 $('go').onclick = $('openIsland').onclick = () => enterBuild();
 $('box').onclick = () => {

@@ -34,7 +34,8 @@ expect('square',[base,[0,0,1],[0,1,1],[0,1,0]]);
 expect('rectangle',[base,[0,1,0],[1,0,0],[1,1,0],[2,0,0],[2,1,0]]);
 expect('square',[base,[0,0,1],[0,0,2],[2,0,0],[2,0,1],[2,0,2],[1,0,2],[1,0,0]]);
 assert.equal(validCell(coord([5,23,-5])),true);
-for(const xyz of [[0,24,0],[-6,0,0],[0,-1,0],[0,0,5.5]]) assert.equal(validCell(coord(xyz)),false);
+for(const xyz of [[0,24,0],[-6,0,0],[-400,255,1080]]) assert.equal(validCell(coord(xyz)),true);
+for(const xyz of [[0,256,0],[100001,0,0],[0,-1,0],[0,0,5.5]]) assert.equal(validCell(coord(xyz)),false);
 for(const name of Object.keys(vocabulary)) {
   assert.ok(fs.existsSync(path.join(__dirname,'../assets/voice/'+name+'.mp3')));
 }

@@ -66,3 +66,7 @@ BOTTOM ROW, five individual toys from left to right:
 
 Pure transparent background. Absolutely no floor, cast shadows, ground shadows, glow, environment or other objects. No lettering, numbers, text, watermark or logos. No facial features or characters. Absolutely no touching, cropping, or overlap between objects.
 ```
+
+## 村庄小人和装备
+
+`sword.webp`、`bow.webp`、`hammer.webp` 和 `shield.webp` 是手持玩具模型的透明背景渲染图。`hero-light.webp`、`hero-village.webp`、`hero-guard.webp` 和 `hero-zombie.webp` 取自对应的小人头部模型，供换装面板和积木栏使用。原始造型见 [bulb-model.js](../../bulb-model.js) 和 [village-models.js](../../village-models.js)。

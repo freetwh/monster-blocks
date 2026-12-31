@@ -22,7 +22,7 @@ def pack():
         css = (ROOT / stylesheet).read_text(encoding='utf-8')
         page = page.replace(f'<link rel="stylesheet" href="{stylesheet}">', '<style>\n' + css + '\n</style>')
     page = re.sub(r'  <link rel="preload" [^>]+>\n', '', page)
-    scripts = re.findall(r'  <script defer src="([\w./]+)"></script>\n', page)
+    scripts = re.findall(r'  <script defer src="([\w./-]+)"></script>\n', page)
     resources = {}
     for file in sorted((ROOT / 'assets').rglob('*')):
         if file.suffix not in MEDIA:
@@ -37,6 +37,8 @@ def pack():
     for script in scripts:
         page = page.replace(f'  <script defer src="{script}"></script>\n', '')
         code.append((ROOT / script).read_text(encoding='utf-8'))
+    if re.search(r'<script\b[^>]*\bsrc=', page):
+        raise ValueError('The offline game still references an external script')
     page = page.replace('</body>', '\n'.join('<script>\n' + s + '\n</script>' for s in code) + '\n</body>')
     page = page.replace('</html>', '<!--\n' + license_text + '\n-->\n</html>')
     target = ROOT / 'standalone' / 'index.html'

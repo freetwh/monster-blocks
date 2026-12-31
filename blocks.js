@@ -1,12 +1,15 @@
 'use strict';
 
-// The game saves only toy IDs, cell coordinates and quarter turns. Rendering is disposable.
-const GRID = 5;
-const HEIGHT = 24;
+// Player cells are saved in world coordinates. Scenery and matches are transient.
+const GEAR = ['sword','bow','hammer','shield'];
+const LOOKS = ['light','village','guard','zombie'];
+const lookWord = look => look==='village' ? 'villager' : look;
+const HEIGHT = 256;
+const WORLD_EDGE = 100000; // Keep unit cells precise in the GPU's float buffers.
 const UNLOCK = 12;
 const cellKey = ({x, y, z}) => x + ',' + y + ',' + z;
 const validCell = ({x, y, z}) => [x, y, z].every(Number.isInteger) &&
-  Math.abs(x) <= GRID && Math.abs(z) <= GRID && y >= 0 && y < HEIGHT;
+  Math.abs(x) <= WORLD_EDGE && Math.abs(z) <= WORLD_EDGE && y >= 0 && y < HEIGHT;
 
 function createBook(catalog) {
   const key = 'monster-blocks.worlds.v2';
@@ -21,7 +24,18 @@ function createBook(catalog) {
       const islands = data.islands.map(items => {
         const cells = new Map();
         for (const b of items) {
-          if (b && found.has(b.id) && validCell(b) && [0,1,2,3].includes(b.turn)) cells.set(cellKey(b), b);
+          if (!b || !found.has(b.id) || !validCell(b) || ![0,1,2,3].includes(b.turn)) continue;
+          if (b.team!==0 && b.team!==1) delete b.team;
+          if (!GEAR.includes(b.gear) || !found.has(b.gear)) delete b.gear;
+          if (!LOOKS.includes(b.look) || b.id!=='light') delete b.look;
+          cells.set(cellKey(b), b);
+        }
+        // Assign legacy lights a stable side before any neighbours are edited.
+        let next=1;
+        for (const b of cells.values()) {
+          if (b.id!=='light' || cells.has(cellKey({...b,y:b.y+1}))) continue;
+          b.team ??= next;
+          next=1-next;
         }
         return cells;
       });
@@ -52,7 +66,17 @@ function createBook(catalog) {
   return book;
 }
 
+const villageWords = {
+  village: ['Village!', '村庄'], villager: ['Villager!', '村民'], guard:['Guard!', '铁卫'], zombie:['Zombie!', '小僵尸'],
+  cow:['Cow!', '奶牛'], sheep:['Sheep!', '绵羊'], pig:['Pig!', '小猪'],
+  river:['River!', '小河'], mountain:['Mountain!', '高山']
+};
+const battleWords = {
+  ready:['Ready?', '准备好了吗？'], go:['Go!', '先拿到三颗星'], jump:['Jump!', '跳起来，躲一躲'],
+  'red-wins':['Red wins!', '红队赢啦！'], 'blue-wins':['Blue wins!', '蓝队赢啦！']
+};
 const vocabulary = {
+  ...villageWords, ...battleWords,
   build: ["Let's build!", '点草地放积木'],
   top: ['On top!', '在上面'], higher: ['Higher!', '再高一点'], under: ['Under!', '在下面'],
   left: ['Left!', '左边'], right: ['Right!', '右边'], next: ['Next to!', '紧挨着'],
