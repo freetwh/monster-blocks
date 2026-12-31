@@ -66,3 +66,7 @@ BOTTOM ROW, five individual toys from left to right:
 
 Pure transparent background. Absolutely no floor, cast shadows, ground shadows, glow, environment or other objects. No lettering, numbers, text, watermark or logos. No facial features or characters. Absolutely no touching, cropping, or overlap between objects.
 ```
+
+## 第三批八件玩具
+
+绿方块、拱门、楼梯、栅栏、水块、小桥、风车和帆船的透明背景图标由 [models.js](../../models.js) 中的 Three.js 玩具模型渲染。场景选择页的四张 WebP 预览图来自 [scenes.js](../../scenes.js) 中的积木组合，放在 [assets/scenes](../scenes)。

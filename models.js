@@ -36,6 +36,7 @@ function createToyModels(THREE) {
   function bake(id) {
     const positions = [], normals = [], colors = [], indices = [];
     const v = new THREE.Vector3();
+    let rotor;
 
     // Store colors in linear space and softly darken the underside of each part.
     function add(g, color, at = [0, 0, 0], turn) {
@@ -107,13 +108,199 @@ function createToyModels(THREE) {
         shape.quadraticCurveTo(p.x, p.y, after.x, after.y);
       });
       shape.closePath();
+      extrude(color, shape, depth, edge, at, turn);
+    }
+
+    function extrude(color, shape, depth, edge, at, turn, segments = 3) {
       const g = new THREE.ExtrudeGeometry(shape, {
-        curveSegments: 3, depth: depth - 2 * edge,
+        curveSegments: segments, depth: depth - 2 * edge,
         bevelThickness: edge, bevelSize: edge, bevelSegments: 2
       });
       smoothBevel(g);
       g.translate(0, 0, edge - depth / 2);
       add(g, color, at, turn);
+    }
+
+    function arch() {
+      const wall = new THREE.Shape();
+      wall.moveTo(-.46,.04);
+      wall.lineTo(-.46,.96);
+      wall.lineTo(.46,.96);
+      wall.lineTo(.46,.04);
+      wall.lineTo(.323,.04);
+      wall.absarc(0,.443,.323,0,PI,false);
+      wall.lineTo(-.323,.04);
+      wall.closePath();
+      extrude(0xffce55,wall,.58,.04,undefined,undefined,10);
+      // An inset, open horseshoe on each face leaves a real passage.
+      const trim = new THREE.Shape();
+      trim.absarc(0,.443,.426,0,PI,false);
+      trim.absarc(0,.443,.329,PI,0,true);
+      trim.closePath();
+      for (const side of [-1,1]) {
+        extrude(0xff8a23,trim,.046,.012,[0,0,.287*side],undefined,10);
+        prism(0xfff3b3,[[-.061,.755],[.061,.755],[.089,.912],[-.089,.912]],
+          .18,.048,.013,[0,0,.308*side]);
+        for (const x of [-.377,.377]) {
+          box(0xff8a23,[x,.24,.288*side],[.12,.435,.045],.014);
+        }
+      }
+      for (const x of [-.392,.392]) {
+        for (const y of [.054,.438]) box(0xffa121,[x,y,0],[.216,.108,.672],.025);
+      }
+    }
+
+    // Two thin brush strokes and a knot follow the tread of each step.
+    function stairs() {
+      for (let i=0; i<3; i++) {
+        const h=(i+1)/3, z=(1-i)/3;
+        box(i===1 ? 0xe68731 : 0xd9782a,[0,(h-.062)/2,z],[.945,h-.062,1/3],.031);
+        box(0xffb654,[0,h-.045,z],[1,.09,1/3],.03);
+        const knot=i===1 ? -.166 : .232;
+        for (const sign of [-1,1]) {
+          const grain = new THREE.PlaneGeometry(.865,.013,14,1);
+          const p=grain.attributes.position;
+          for (let j=0;j<p.count;j++) {
+            const x=p.getX(j);
+            p.setY(j,p.getY(j)+sign*(.039+.044*Math.exp(-52*(x-knot)**2))+.015*Math.sin(11*x+i));
+          }
+          add(grain,sign>0 ? 0xe18b31 : 0xffcf77,[0,h+.0008,z],[-PI/2,0,0]);
+        }
+        add(new THREE.RingGeometry(.45,1,12).scale(.059,.029,1),0xdd8029,
+          [knot,h+.001,z],[-PI/2,0,0]);
+      }
+    }
+
+    function fence() {
+      for (const y of [.264,.646]) box(0xffecbc,[0,y,-.044],[1,.132,.085],.021);
+      for (const x of [-.412,.412]) {
+        box(0xe99136,[x,.431,0],[.165,.862,.168],.034);
+        box(0xffb945,[x,.849,0],[.176,.096,.189],.028);
+        oval(0xffac21,[x,.914,0],[.083,.086,.083]);
+      }
+      const slat=[[-.07,.054],[.07,.054],[.07,.738],[0,.824],[-.07,.738]];
+      for (const x of [-.214,0,.214]) {
+        prism(0xfff9e7,slat,.091,.101,.016,[x,0,.039]);
+        for (const y of [.264,.646]) disc(0xe18b32,[x,y,.09],.024,.012,horizontal,8);
+      }
+    }
+
+    function water() {
+      // The tint runs from deep blue to turquoise on all four edges.
+      box(0xffffff,[0,.4995,0],[.999,.999,.999],.025,null,5);
+      const deep=new THREE.Color(0x107de0), surface=new THREE.Color(0x24d8eb);
+      const c=new THREE.Color();
+      for (let i=0;i<positions.length;i+=3) {
+        c.copy(deep).lerp(surface,positions[i+1]**2);
+        colors[i]*=c.r; colors[i+1]*=c.g; colors[i+2]*=c.b;
+      }
+      // Thin, tapering paint strokes on the top and all four sides.
+      function ripple(color, x, y, width, thickness, turn) {
+        const g=new THREE.PlaneGeometry(width,thickness,20,1);
+        const p=g.attributes.position;
+        for (let i=0;i<p.count;i++) {
+          const t=p.getX(i)/width;
+          const wave=(Math.sin(PI*(3.65*t+.41))-.36*Math.cos(PI*7.3*t))*.068*width;
+          p.setX(i,p.getX(i)+x);
+          p.setY(i,y+wave+p.getY(i)*Math.sqrt(Math.max(0,1-4*t*t)));
+        }
+        g.translate(0,0,.5);
+        add(g,color,[0,.5,0],turn);
+      }
+      const top=[-PI/2,0,0];
+      ripple(0xe9ffff,-.082,.239,.615,.052,top);
+      ripple(0x91ffff,.118,.022,.531,.045,top);
+      ripple(0xf4ffff,-.03,-.21,.704,.057,top);
+      for (let i=0;i<4;i++) {
+        const turn=[0,i*PI/2,0];
+        ripple(0xd8fffe,-.043,.245,.718,.06,turn);
+        ripple(0x70e6f8,.128,.079,.427,.038,turn);
+        ripple(0x43c7ed,-.122,-.155,.484,.026,turn);
+      }
+    }
+
+    function bridge() {
+      // Adjacent decks and rails meet at x = ±.5, rising slightly at mid-span.
+      const start=positions.length;
+      for (let i=-2;i<=2;i++) {
+        box(i%2 ? 0xf19e47 : 0xffbf69,[.2*i,.268,0],[.2,.114,.954],.024);
+      }
+      // Bend the deck vertically so the plank edges keep their common x coordinates.
+      for (let i=start;i<positions.length;i+=3) {
+        const x=positions[i];
+        positions[i+1]-=.36*x*x;
+        v.fromArray(normals,i);
+        v.x+=.72*x*v.y;
+        v.normalize().toArray(normals,i);
+      }
+      for (const side of [-1,1]) {
+        const z=.401*side;
+        for (const x of [-.378,.378]) {
+          box(0xb85c25,[x,.468,z],[.131,.936,.139],.026);
+          box(0xffbc51,[x,.927,z],[.161,.146,.167],.037);
+          disc(0xffdd87,[x,.568,z+.071*side],.032,.017,horizontal,10);
+        }
+        for (const y of [.161,.884]) {
+          const beam=new THREE.BoxGeometry(1,.107,.111,12,1,1);
+          const p=beam.attributes.position;
+          for (let i=0;i<p.count;i++) p.setY(i,p.getY(i)-.45*p.getX(i)**2);
+          beam.computeVertexNormals();
+          add(beam,y>.5 ? 0xf49c3c : 0x9c4c1d,[0,y,z]);
+        }
+      }
+    }
+
+    function windmill() {
+      // Tapered plaster tower, a tiled cap, brass finial and teal door.
+      lathe(cream,[[0,.02],[.345,.02],[.22,.672],[0,.672]]);
+      lathe(0xd5702b,[[0,0],[.352,0],[.363,.018],[.359,.073],[.345,.088],[0,.088]]);
+      lathe(poppy,[[0,.641],[.287,.641],[.307,.668],[.298,.7],
+        [.167,.807],[.091,.91],[.034,.96],[0,.96]]);
+      oval(yellow,[0,.959,0],[.041,.041,.041]);
+      for (let i=0;i<4;i++) {
+        const a=i*PI/2;
+        const at=(r,y)=>[r*Math.sin(a),y,r*Math.cos(a)];
+        const door=i%2===0;
+        const y=door ? .136 : .357;
+        const r=door ? .324 : .284;
+        box(0xae5521,at(r,y),[.148,door ? .257 : .174,.036],.017,[0,a,0]);
+        box(0x167f9b,at(r+.015,y),[.111,door ? .241 : .134,.027],.013,[0,a,0]);
+        if (door) oval(yellow,at(r+.03,y),[.016,.016,.016]);
+        else box(cream,at(r+.028,y),[.109,.018,.016],0,[0,a,0]);
+      }
+      const hub=[0,.573,.374];
+      disc(0x994824,[0,hub[1],.316],.072,.21,horizontal);
+      rotor={start:positions.length/3, x:hub[0], y:hub[1], z:hub[2]};
+      for (let i=0;i<4;i++) {
+        const a=PI*.205+i*PI/2;
+        const at=(r,z)=>[r*Math.sin(a),hub[1]+r*Math.cos(a),z];
+        const turn=[0,0,-a];
+        box(0x9d4b19,at(.198,.37),[.051,.395,.052],.015,turn);
+        box(0xe78721,at(.275,.382),[.135,.277,.047],.017,turn);
+        box(0xffeb87,at(.274,.404),[.099,.237,.019],.009,turn);
+        for (const r of [.226,.315]) box(0xe58a24,at(r,.414),[.103,.014,.011],0,turn);
+      }
+      disc(0xe97b20,hub,.089,.088,horizontal);
+      oval(yellow,[0,hub[1],.425],[.07,.07,.046],0,14);
+      rotor.end=positions.length/3;
+    }
+
+    function boat() {
+      const hull=[[-.456,.228],[-.346,.035],[.306,.035],[.456,.228]];
+      prism(0x167cc9,hull,.261,.4,.041);
+      box(0xffaf32,[0,.252,0],[1,.071,.397],.034);
+      disc(0xb25a26,[.072,.604,0],.028,.694,null,12);
+      oval(yellow,[.072,.966,0],[.035,.035,.035]);
+      prism(poppy,[[.095,.949],[.32,.889],[.095,.851]],.095,.053,.012);
+      prism(poppy,[[-.406,.341],[.011,.341],[.011,.885]],.081,.086,.022);
+      prism(cream,[[-.329,.417],[.01,.417],[.01,.502],[-.263,.502]],.085,.098,.009);
+      prism(cream,[[.137,.341],[.416,.341],[.137,.751]],.105,.08,.019);
+      for (const z of [-.205,.205]) {
+        for (const x of [-.214,0,.214]) {
+          disc(0xffdf7b,[x,.143,z],.057,.021,horizontal);
+          disc(0x184f8e,[x,.143,z*1.05],.035,.017,horizontal);
+        }
+      }
     }
 
     function planks() {
@@ -280,6 +467,8 @@ function createToyModels(THREE) {
     const designs = {
       red: () => box(poppy, [0,.5,0], [1,1,1], .071, null, 5),
       blue: () => box(sky, [0,.5,0], [1,1,1], .071, null, 5),
+      green: () => box(0x70c524, [0,.5,0], [1,1,1], .071, null, 5),
+      arch, stairs, fence, water, bridge, windmill, boat,
       brick: () => {
         box(yellow, [0,.25,0], [1,.5,1], .044);
         for (const x of [-.25,.25]) box(0xffc321, [x,.75,0], [.5,.5,1], .038);
@@ -297,6 +486,12 @@ function createToyModels(THREE) {
     geometry.computeBoundingBox();
     const size = geometry.boundingBox.getSize(v).clone();
     const center = geometry.boundingBox.getCenter(v);
+    if (rotor) {
+      rotor.x-=center.x;
+      rotor.y=(rotor.y-geometry.boundingBox.min.y)/size.y;
+      rotor.z-=center.z;
+      geometry.userData.rotor=rotor;
+    }
     geometry.translate(-center.x, -geometry.boundingBox.min.y, -center.z);
     // Preserve the width of stackable blocks, including the rounded roof.
     geometry.scale(1 / (id === 'triangle' ? size.x : Math.max(size.x, 1)), 1 / size.y, 1 / Math.max(size.z, 1));

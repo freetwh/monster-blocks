@@ -1,8 +1,8 @@
 'use strict';
 
 // The game saves only toy IDs, cell coordinates and quarter turns. Rendering is disposable.
-const GRID = 5;
-const HEIGHT = 24;
+const GRID = 100000;
+const HEIGHT = 256;
 const UNLOCK = 12;
 const cellKey = ({x, y, z}) => x + ',' + y + ',' + z;
 const validCell = ({x, y, z}) => [x, y, z].every(Number.isInteger) &&
@@ -18,25 +18,34 @@ function createBook(catalog) {
       if (data?.version !== 2 || !Array.isArray(data.found) || !Array.isArray(data.islands) ||
           data.islands.length !== 3 || ![0,1,2].includes(data.index)) return;
       const found = new Set(data.found.filter(id => ids.has(id)));
+      // Keep previously earned access if a gallery update retires a toy.
+      const unlocked = data.unlocked === true || new Set(data.found.filter(id =>
+        ids.has(id) || ['sword','bow','hammer','shield'].includes(id))).size >= UNLOCK;
       const islands = data.islands.map(items => {
         const cells = new Map();
         for (const b of items) {
-          if (b && found.has(b.id) && validCell(b) && [0,1,2,3].includes(b.turn)) cells.set(cellKey(b), b);
+          if (!b || !ids.has(b.id) || !validCell(b) || ![0,1,2,3].includes(b.turn)) continue;
+          const {id,x,y,z,turn}=b;
+          cells.set(cellKey(b), {id,x,y,z,turn});
         }
         return cells;
       });
-      return {found, islands, index: data.index};
+      const completed=new Set(Array.isArray(data.completed)?data.completed.filter(id=>typeof id==='string'):[]);
+      return {found, islands, index: data.index, completed, unlocked};
     } catch { return undefined; }
   }
   const original = read(key);
   const book = original || read(backup) || {
-    found: new Set(), islands: [new Map(), new Map(), new Map()], index: 0
+    found: new Set(), completed:new Set(), islands: [new Map(), new Map(), new Map()], index: 0
   };
+  const hadAccess = book.unlocked;
+  Object.defineProperty(book,'unlocked',{get:()=>hadAccess || book.found.size>=UNLOCK});
   let last = original && localStorage.getItem(key);
   book.saved = true;
   book.save = () => {
     const value = JSON.stringify({
       version: 2, index: book.index, found: [...book.found],
+      completed:[...book.completed], unlocked:book.unlocked,
       islands: book.islands.map(m => [...m.values()])
     });
     try {
@@ -65,7 +74,7 @@ const vocabulary = {
 // Prefer a newly completed shape over the last movement. Use screen space for left/right.
 function describePlacement(cells, b, horizontal, recent, highlight = []) {
   const at = (x,y,z) => cells.get(cellKey({x:b.x+x, y:b.y+y, z:b.z+z}));
-  const solid = block => block && ['red','blue','brick','wood','door','window'].includes(block.id);
+  const solid = block => block && ['red','blue','green','brick','wood','door','window'].includes(block.id);
   const choose = (...words) => words.find(id => !recent.includes(id)) || words[0];
   const below = at(0,-1,0);
   if (b.id === 'triangle' && solid(below)) return 'roof';
@@ -116,6 +125,6 @@ function describePlacement(cells, b, horizontal, recent, highlight = []) {
     return choose(dx > 0 ? 'right' : 'left', 'next');
   }
   if (b.id === 'wheel') return 'circle';
-  if (b.id === 'red' || b.id === 'blue') return choose('cube',b.id);
+  if (['red','blue','green'].includes(b.id)) return choose('cube',b.id);
   return b.id;
 }

@@ -72,8 +72,17 @@ def check(page, url):
     page.tap('#backRoom')
     page.wait_for_selector('.request .flower')
     page.tap('.toy[data-id=flower]')
-    page.wait_for_selector('#review')
+    page.wait_for_selector('.request .green')
     assert len(saved()['found']) == 16
+    reload_island()
+    page.tap('#backRoom')
+    page.wait_for_selector('.request .green')
+    page.tap('#box')
+    for toy in 'green arch stairs fence water bridge windmill boat'.split():
+        page.tap(f'.choice[data-id={toy}]')
+    page.tap('#collection .close')
+    page.wait_for_selector('#review')
+    assert len(saved()['found']) == 24
     reload_island()
     page.tap('#backRoom')
     page.wait_for_selector('#review')
@@ -85,14 +94,14 @@ def check(page, url):
     page.tap('#go')
     page.wait_for_selector('#land')
     assert len(saved()['islands'][2]) == 1
-    print('15 and 16 toys, free play, opt-in review and return to the build passed')
+    print('15, 16 and 24 toys, free play, opt-in review and return to the build passed')
 
-    # The previous save has 15 toys and the same work. Recovery must use
+    # The previous save has 23 toys and the same work. Recovery must use
     # its own count and avoid overwriting the backup during startup.
     page.evaluate("key => localStorage.setItem(key, '{')", KEY)
     page.reload(wait_until='domcontentloaded')
     page.wait_for_selector('#land')
-    assert page.evaluate('book.found.size === 15 && book.index === 2 && book.islands[2].size === 1')
+    assert page.evaluate('book.found.size === 23 && book.index === 2 && book.islands[2].size === 1')
     page.add_init_script("""
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
@@ -100,9 +109,9 @@ def check(page, url):
       };
     """)
     page.reload(wait_until='domcontentloaded')
-    page.wait_for_selector('.request .flower')
+    page.wait_for_selector('.request .boat')
     assert page.is_visible('#go')
-    assert page.inner_text('#count') == '15/16'
+    assert page.inner_text('#count') == '23/24'
     assert not errors, errors
     print('Backup recovery and playable room without WebGL passed')
 

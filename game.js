@@ -7,9 +7,13 @@ const toys = [
   ['triangle','Triangle',73,'三角形'], ['window','Window',65,'窗户'],
   ['door','Door',62,'门'], ['wood','Wood',78,'木头'],
   ['tree','Tree',65,'树'], ['flower','Flower',53,'花'], ['light','Light',47,'灯'],
-  ['ladder','Ladder',58,'梯子'], ['flag','Flag',59,'旗子']
+  ['ladder','Ladder',58,'梯子'], ['flag','Flag',59,'旗子'],
+  ['green','Green block',70,'绿积木'], ['arch','Arch',75,'拱门'],
+  ['stairs','Stairs',78,'楼梯'], ['fence','Fence',80,'栅栏'],
+  ['water','Water',76,'水'], ['bridge','Bridge',80,'小桥'],
+  ['windmill','Windmill',72,'风车'], ['boat','Boat',74,'帆船']
 ].map(([id, name, width, zh]) => ({id,name,width,zh}));
-const trays = [toys.slice(0,6), toys.slice(6,11), toys.slice(11)];
+const trays = [toys.slice(0,6), toys.slice(6,11), toys.slice(11,16), toys.slice(16,20), toys.slice(20)];
 const book = createBook(toys);
 let page = 0;
 let builder;
@@ -290,7 +294,7 @@ function notify(text, duration=2100) {
 
 function updateBox() {
   const count = book.found.size;
-  const ready = count >= UNLOCK;
+  const ready = book.unlocked;
   $('game').classList.toggle('unlocked', ready);
   $('go').hidden = !ready;
   $('count').textContent = count + '/' + (ready ? toys.length : UNLOCK);
@@ -306,6 +310,7 @@ function updateBox() {
 
 function collect(toy, source) {
   if (book.found.has(toy.id)) return;
+  const firstUnlock = !book.unlocked;
   book.found.add(toy.id);
   if (!book.save()) notify('这次可以玩，进度暂时存不下来');
   updateBox();
@@ -327,7 +332,7 @@ function collect(toy, source) {
     ],{duration:680,easing:'ease-in-out'});
     motion.onfinish = () => { img.remove(); stage.pop($('box')); };
   }
-  if (book.found.size === UNLOCK && (mode === 'listen' || $('collection').open)) {
+  if (firstUnlock && book.unlocked && (mode === 'listen' || $('collection').open)) {
     launching = true;
     sound.prepare('build');
     sound.preload(Object.keys(vocabulary));
@@ -358,7 +363,7 @@ function changeTray(index, nextMode = mode) {
 }
 
 function enterBuild(skipGreeting = false) {
-  if (launching || book.found.size < UNLOCK) return;
+  if (launching || !book.unlocked) return;
   if ($('collection').open) $('collection').close();
   round++;
   stage.reset();
@@ -467,5 +472,5 @@ sound.setup(muted => {
 });
 // Unlocking is permanent for this save. Returning to the room is always optional.
 $('game').hidden = false;
-if (book.found.size >= UNLOCK) enterBuild(true);
+if (book.unlocked) enterBuild(true);
 else backRoom();

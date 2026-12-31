@@ -22,79 +22,11 @@ function createWorld(canvas, handlers) {
   fill.position.set(5,3,-5);
   scene.add(fill);
 
-  // A small illustrated garden borders the playable square. Decoration never intercepts taps.
   const cube = make('red').children[0].geometry;
-  function batch(geometry, rows, material = new T.MeshStandardMaterial({roughness:.78})) {
-    const mesh = new T.InstancedMesh(geometry,material,rows.length);
-    const dummy = new T.Object3D();
-    rows.forEach(([x,y,z,sx,sy,sz,color,angle=0],i) => {
-      dummy.position.set(x,y,z);
-      dummy.rotation.y=angle;
-      dummy.scale.set(sx,sy,sz);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i,dummy.matrix);
-      mesh.setColorAt(i,new T.Color(color));
-    });
-    mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh);
-    return mesh;
-  }
-  const boxes = [
-    [0,-1.38,0,11.92,.74,11.92,0x9c552c],
-    [0,-1.15,0,12.22,.77,12.22,0xe59648],
-    [0,-.76,0,12.24,.38,12.24,0xffbd57],
-    [0,-.64,0,12.43,.48,12.43,0x55a535],
-    [0,-.42,0,12.45,.34,12.45,0x77c844]
-  ];
-  for (let x=-GRID;x<=GRID;x++) for (let z=-GRID;z<=GRID;z++) {
-    boxes.push([x,-.17,z,.997,.17,.997,(x+z)%2 ? 0xa3d958 : 0xb0e467]);
-  }
-  let seed = 3207;
-  function random() {
-    seed = seed * 16807 % 2147483647;
-    return seed / 2147483647;
-  }
-  const bushes = [];
-  function decorate(id,x,z,size,angle) {
-    const toy = make(id);
-    toy.scale.setScalar(size);
-    toy.position.set(x,-.1,z);
-    toy.rotation.y=angle;
-    scene.add(toy);
-  }
-  for (const [x,z,h] of [[-5.78,-4.35,1.47],[-5.8,-3.38,.87],[5.7,-5.7,1.5],[4.8,-5.82,1.02]]) {
-    decorate('tree',x,z,h,random()*Math.PI);
-  }
-  for (let side=0;side<4;side++) {
-    const swap = side%2;
-    const rim = (side<2 ? -1 : 1)*5.83;
-    const position=(d,r)=>swap ? [r,d] : [d,r];
-    for (let i=0;i<20;i++) {
-      const d = (random()-.5)*11.6;
-      const [x,z]=position(d,rim+(random()-.5)*.36);
-      const r = .065 + random()*.17;
-      bushes.push([x,-.067,z,r*1.12,r*(random()+.61),r,[0x4eae40,0x6ac32e,0x9fdd39,0xd4eb50][i%4]]);
-      if (i%5===2) decorate('flower',x,z,.42+random()*.24,random()*1.6-.3);
-    }
-    if (side<2) {
-      const mid=side ? 1.72 : -2.45;
-      for (let i=-2; i<=2; i++) {
-        const [x,z]=position(mid+i*.58,rim);
-        boxes.push([x,-.13,z,.21,.7,.21,0xffdf93]);
-      }
-      for (const h of [.05,.31]) {
-        const [x,z]=position(mid,rim);
-        boxes.push([x,h,z,swap ? .11:2.92,.13,swap?2.92:.11,0xfff0b3]);
-      }
-    }
-    for (let i=0; i<18; i++) {
-      const d=(random()-.5)*11.3;
-      const [x,z]=position(d, Math.sign(rim)*6.1);
-      boxes.push([x,-1.05+random()*.24,z,swap ? .06:.22+random()*.27,.055+random()*.1,swap ? .25+random()*.2:.06, i%2 ? 0xce7738:0xffb559]);
-    }
-  }
-  batch(cube,boxes);
-  batch(new T.SphereGeometry(1,9,7),bushes);
+  const meadow=createMeadow(T,scene,make);
+  scene.fog=new T.Fog(0xc4edff,74,101);
+  let panMode=false;
+  let anchor={x:0,z:0};
 
   // Batch the entire player world by toy type. A new placement gets its own brief pop.
   const groups = new Map();
@@ -108,8 +40,8 @@ function createWorld(canvas, handlers) {
   function highlight(blocks) {
     if (reduced.matches) return;
     shineAt=performance.now();
-    glow.count=blocks.length;
-    for (const [i,b] of blocks.entries()) glow.setMatrixAt(i,placeMatrix(b,1.035));
+    glow.count=Math.min(blocks.length,glow.instanceMatrix.count);
+    for (let i=0;i<glow.count;i++) glow.setMatrixAt(i,placeMatrix(blocks[i],1.035));
     glow.instanceMatrix.needsUpdate=true;
     glow.visible=true;
     invalidate();
@@ -137,15 +69,19 @@ function createWorld(canvas, handlers) {
   function setBlocks(list, placed) {
     glow.visible=false;
     cells = list;
+    stopMotion();
+    let extent=0;
     bounds.length = 0;
     const parts = new Map();
     for (const b of cells.values()) {
+      extent=Math.max(extent,Math.abs(b.x),Math.abs(b.z));
       if (!parts.has(b.id)) parts.set(b.id,[]);
       parts.get(b.id).push(b);
       bounds.push({
         b, box:new T.Box3(new T.Vector3(b.x-.5,b.y,b.z-.5),new T.Vector3(b.x+.5,b.y+1,b.z+.5))
       });
     }
+    meadow.expand(extent+2);
     for (const group of groups.values()) group.count=0;
     animation = null;
     for (const [id, blocks] of parts) {
@@ -160,6 +96,7 @@ function createWorld(canvas, handlers) {
         groups.set(id,group);
       }
       group.count = blocks.length;
+      group.userData.blocks=blocks;
       blocks.forEach((block,i)=>{
         group.setMatrixAt(i,placeMatrix(block));
         if (block===placed && !reduced.matches) animation = {block,group,i,start:performance.now()};
@@ -167,7 +104,11 @@ function createWorld(canvas, handlers) {
       group.instanceMatrix.needsUpdate=true;
     }
     hidePreview();
-    if (placed) fitPiece(placed);
+    if (placed) {
+      anchor={x:placed.x,z:placed.z};
+      fitPiece(placed);
+      if (!reduced.matches && ['windmill','rocket','boat','ball','wheel','light','star'].includes(placed.id)) play(placed);
+    }
     invalidate();
   }
 
@@ -190,6 +131,9 @@ function createWorld(canvas, handlers) {
     camera.lookAt(cx,cy,cz);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    light.target.position.set(cx,cy,cz);
+    light.position.set(cx-8,cy+15,cz+7);
+    light.target.updateMatrixWorld();
   }
 
   function fitPiece(b) {
@@ -197,29 +141,127 @@ function createWorld(canvas, handlers) {
     // Track taller towers as they approach the controls, without jumping after every placement.
     const tip = new T.Vector3(b.x,b.y+1,b.z).project(camera);
     const upper=1-2*($('teacher').getBoundingClientRect().bottom+pixel*.45)/height;
-    if (tip.y>upper) cy+=(tip.y-upper+.09)*height/(2*pixel*Math.cos(pitch));
+    if (Math.abs(tip.x)>.91) { cx=b.x; cz=b.z; cy=b.y+.3; }
+    else if (tip.y>upper) cy+=(tip.y-upper+.09)*height/(2*pixel*Math.cos(pitch));
     else if (tip.y<-.53) cy-=(-.5-tip.y)*height/(2*pixel*Math.cos(pitch));
     cy=Math.max(-2,Math.min(HEIGHT,cy));
   }
-  function resetView() {
+  function resetView(toggle=false) {
+    const wasHigh=cy>8;
     yaw=.48; pitch=.565; scale=1;
-    cx=cz=0; cy=.3;
+    cx=anchor.x; cz=anchor.z;
+    cy=.3;
     updateView();
     // Fit the actual projected corners, including tall structures at the back.
     const upper=$('teacher').getBoundingClientRect().bottom+height*.018;
     const lower=$('dock').getBoundingClientRect().top-height*.01;
     let top=0;
     for (const b of cells.values()) {
-      const depth=(b.x-.5)*Math.sin(yaw)+(b.z-.5)*Math.cos(yaw);
+      if (Math.max(Math.abs(b.x-cx),Math.abs(b.z-cz))>7) continue;
+      const depth=(b.x-cx-.5)*Math.sin(yaw)+(b.z-cz-.5)*Math.cos(yaw);
       top=Math.max(top,(b.y+1)*Math.cos(pitch)-depth*Math.sin(pitch));
     }
     const middle=height*(width < height ? .485 : .442);
     if (top && middle-pixel*(top-cy*Math.cos(pitch)) < upper) {
       const bottom=5.65;
-      scale=Math.min(1,(lower-upper)/(pixel*(top+bottom)));
+      scale=clamp((lower-upper)/(pixel*(top+bottom)),.62,1);
       cy=(top+(upper-middle)/(pixel*scale))/Math.cos(pitch);
     }
+    const ground=toggle && wasHigh && cy>8;
+    if (ground) { cy=.3; scale=1; }
+    updateView();
     hidePreview();
+    invalidate();
+    return ground;
+  }
+
+  // Motion only changes display matrices. The saved model and picking grid
+  // stay put, even if the child edits or changes islands mid-performance.
+  let show, rotor;
+  const pivot=new T.Matrix4();
+  function spinBlades(geometry,angle) {
+    const blades=geometry.userData.rotor;
+    if (!blades) return;
+    const {position,normal}=geometry.attributes;
+    rotor ??= {geometry,vertices:position.array.slice(),normals:normal.array.slice()};
+    const {x,y,start,end}=blades;
+    const c=Math.cos(angle), s=Math.sin(angle);
+    for (let i=start;i<end;i++) {
+      const j=i*3;
+      const px=rotor.vertices[j]-x, py=rotor.vertices[j+1]-y;
+      const nx=rotor.normals[j], ny=rotor.normals[j+1];
+      position.setXY(i,x+c*px-s*py,y+s*px+c*py);
+      normal.setXY(i,c*nx-s*ny,s*nx+c*ny);
+    }
+    position.needsUpdate=normal.needsUpdate=true;
+  }
+  function stopMotion() {
+    if (!show) return;
+    for (const {group,i,b} of show.items) {
+      group.setMatrixAt(i,placeMatrix(b));
+      group.instanceMatrix.needsUpdate=true;
+    }
+    if (rotor) spinBlades(rotor.geometry,0);
+    show=null;
+  }
+  function play(one) {
+    stopMotion();
+    const items=[];
+    for (const [id,group] of groups) {
+      for(let i=0;i<group.count;i++) {
+        const b=group.userData.blocks[i];
+        if (one && b!==one) continue;
+        const above=cells.has(cellKey({...b,y:b.y+1}));
+        if (above && id!=='door' && id!=='windmill') continue;
+        const delay=one?0:((b.x+b.z+1000000)%8)*.048;
+        items.push({b,i,group,delay});
+      }
+    }
+    if (!items.length) return;
+    show={items,start:performance.now(),duration:one?1.55:2.8};
+    invalidate();
+  }
+  function animateToys(now) {
+    if (!show) return;
+    const age=(now-show.start)/1000;
+    if (age>=show.duration+.36) {stopMotion();return;}
+    let blades=false;
+    for (const {b,i,group,delay} of show.items) {
+      const t=clamp((age-delay)/show.duration,0,1);
+      const up=Math.sin(t*Math.PI), wave=Math.sin(t*6*Math.PI)*up;
+      if (b.id==='windmill') {
+        if (!blades) spinBlades(group.geometry,2*Math.PI*(3*t-Math.sin(2*Math.PI*t)*.45));
+        blades=true;
+        continue;
+      }
+      const mat=placeMatrix(b);
+      if (b.id==='rocket') {
+        mat.elements[13]+=up*up*3.35;
+        mat.elements[12]+=.09*wave;
+      } else if (b.id==='ball') {
+        const u=(t*3)%1;
+        mat.elements[13]+=4*u*(1-u)*(1.55-.43*Math.floor(t*3));
+      } else if (b.id==='boat') {
+        mat.elements[13]+=.13*up+.08*wave;
+        mat.multiply(pivot.makeRotationZ(.17*wave));
+      } else if (b.id==='wheel') {
+        mat.multiply(pivot.makeTranslation(0,.5,0)).multiply(pivot.makeRotationZ(-4*Math.PI*t)).multiply(pivot.makeTranslation(0,-.5,0));
+      } else if (b.id==='star') {
+        mat.elements[13]+=.52*up;
+        mat.multiply(pivot.makeRotationY(4*Math.PI*t));
+      } else if (b.id==='door') {
+        mat.multiply(pivot.makeTranslation(-.45,0,0)).multiply(pivot.makeRotationY(-1.45*up)).multiply(pivot.makeTranslation(.45,0,0));
+      } else if (['tree','flower','flag'].includes(b.id)) {
+        mat.multiply(pivot.makeRotationZ(wave*.29));
+      } else if (b.id==='water') {
+        mat.elements[13]+=.04*wave;
+      } else {
+        const lift=b.id==='light'?.4:.13;
+        mat.elements[13]+=lift*Math.abs(wave);
+      }
+      group.setMatrixAt(i,mat);
+      group.instanceMatrix.needsUpdate=true;
+    }
     invalidate();
   }
 
@@ -242,6 +284,7 @@ function createWorld(canvas, handlers) {
       if (t===1) animation=null;
       else invalidate();
     }
+    animateToys(now);
     renderer.render(scene,camera);
   }
   function invalidate() {
@@ -256,7 +299,8 @@ function createWorld(canvas, handlers) {
     const rect=canvas.getBoundingClientRect();
     caster.setFromCamera(new T.Vector2((x-rect.left)*2/width-1,1-(y-rect.top)*2/height),camera);
     const ray=caster.ray;
-    let block=null, normal, distance=Infinity;
+    const visibleDepth=(scene.fog.far-3)**2;
+    let block=null, normal, distance=visibleDepth;
     for (const {box,b} of bounds) {
       if (!ray.intersectBox(box,hit)) continue;
       const d=hit.distanceToSquared(ray.origin);
@@ -268,11 +312,17 @@ function createWorld(canvas, handlers) {
       normal=delta.map((v,i)=> i===axis ? Math.sign(v) : 0);
     }
     if (block) {
+      if (block.id==='ladder' && handlers.tool().id==='ladder') {
+        const target={x:block.x,y:block.y+1,z:block.z};
+        while(cells.get(cellKey(target))?.id==='ladder') target.y++;
+        return {block,target};
+      }
       return {block, target:{x:block.x+normal[0], y:block.y+normal[1], z:block.z+normal[2]}};
     }
     if (!ray.intersectPlane(ground,hit)) return {};
+    if (hit.distanceToSquared(ray.origin)>=visibleDepth) return {sky:true};
     const target={x:Math.round(hit.x), y:0, z:Math.round(hit.z)};
-    return validCell(target) ? {target} : {};
+    return validCell(target) && meadow.contains(target.x,target.z) ? {target} : {};
   }
   function hidePreview() {
     ghost.visible=outline.visible=false;
@@ -301,17 +351,18 @@ function createWorld(canvas, handlers) {
     scale=clamp(scale*ratio,.32,3.6);
     hidePreview();
   }
-  function pan(dx,dy) {
-    cx=clamp(cx-dx*Math.cos(yaw)/pixel,-6,6);
-    cz=clamp(cz+dx*Math.sin(yaw)/pixel,-6,6);
-    cy=clamp(cy+dy/(pixel*Math.cos(pitch)),-5,HEIGHT);
+  function pan(dx,dy,unit=pixel) {
+    const along=dx/unit, depth=dy/(unit*Math.sin(pitch));
+    cx=clamp(cx-along*Math.cos(yaw)-depth*Math.sin(yaw),-GRID,GRID);
+    cz=clamp(cz+along*Math.sin(yaw)-depth*Math.cos(yaw),-GRID,GRID);
+    meadow.expand(Math.max(Math.abs(cx),Math.abs(cz))+8);
     invalidate();
   }
   const pointers=new Map();
   let press, timer, pair;
   function pinch() {
     const [a,b]=pointers.values();
-    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,dist:Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))};
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,dist:Math.max(2,Math.hypot(a.x-b.x,a.y-b.y)),scale,pixel,cx,cz};
   }
   function cancel() {
     clearTimeout(timer);
@@ -321,7 +372,7 @@ function createWorld(canvas, handlers) {
   }
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   canvas.addEventListener('pointerdown',e=>{
-    if (e.pointerType==='mouse' && e.button!==0 && e.button!==2) return;
+    if ((e.pointerType==='mouse' && e.button!==0 && e.button!==2)) return;
     const x=e.clientX, y=e.clientY;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,{x,y});
@@ -332,7 +383,8 @@ function createWorld(canvas, handlers) {
       pair=pinch();
       return;
     }
-    press={x,y,drag:false,pan:e.shiftKey || e.button===2};
+    press={x,y,drag:false,pan:panMode || e.shiftKey || e.button===2};
+    if (press.pan) return;
     preview(x,y);
     timer=setTimeout(()=>{
       if (press && !press.drag && pick(x,y).block) {
@@ -346,15 +398,17 @@ function createWorld(canvas, handlers) {
     const x=e.clientX, y=e.clientY;
     const old=pointers.get(e.pointerId);
     if (!old) {
-      if (e.pointerType==='mouse' && !pointers.size) preview(x,y);
+      if (!panMode && e.pointerType==='mouse' && !pointers.size) preview(x,y);
       return;
     }
     pointers.set(e.pointerId,{x,y});
     if (pair && pointers.size>=2) {
       const current=pinch();
-      zoom(current.dist/pair.dist);
-      pan(current.x-pair.x,current.y-pair.y);
-      pair=current;
+      // Use the gesture start as reference. A pair of touch moves arrives as
+      // two separate events and the first can briefly cross a zoom limit.
+      scale=clamp(pair.scale*current.dist/pair.dist,.52,3.6);
+      cx=pair.cx; cz=pair.cz;
+      pan(current.x-pair.x,current.y-pair.y,pair.pixel);
     } else if (press) {
       if (Math.hypot(x-press.x,y-press.y)>6) press.drag=true;
       if (press.drag) {
@@ -363,7 +417,7 @@ function createWorld(canvas, handlers) {
         if (press.pan) pan(x-old.x,y-old.y);
         else {
           yaw-=(x-old.x)*.009;
-          pitch=clamp(pitch+(y-old.y)*.008,.15,1.45);
+          pitch=clamp(pitch+(y-old.y)*.008,.42,1.45);
         }
       }
     }
@@ -385,12 +439,14 @@ function createWorld(canvas, handlers) {
   },{passive:false});
   window.addEventListener('blur',cancel);
   window.addEventListener('resize',invalidate);
+  document.addEventListener('visibilitychange',invalidate);
   new ResizeObserver(invalidate).observe(canvas);
   canvas.addEventListener('webglcontextrestored', invalidate);
 
   function snapshot() {
     const output=document.createElement('canvas');
     output.width=288; output.height=180;
+    stopMotion();
     const context=output.getContext('2d');
     renderer.render(scene,camera);
     const factor=Math.min(output.width/canvas.width,output.height/canvas.height);
@@ -399,8 +455,17 @@ function createWorld(canvas, handlers) {
     return output.toDataURL('image/webp',.75);
   }
   return {
-    start(list) { active=true; setBlocks(list); resetView(); updateView(); },
-    stop() { active=false; cancel(); },
+    start(list) {
+      cancel(); active=true; meadow.reset(); setBlocks(list);
+      const last=bounds[bounds.length-1]?.b;
+      anchor=last && Math.max(Math.abs(last.x),Math.abs(last.z))>5 ? {x:last.x,z:last.z} : {x:0,z:0};
+      resetView();
+    },
+    setPan(value) { panMode=value;cancel(); },
+    focus(point) {anchor={x:point.x,z:point.z};resetView();},
+    get center() {return {x:cx,z:cz};},
+    play,
+    stop() { active=false; stopMotion(); cancel(); },
     snapshot, setBlocks, zoom, resetView, hidePreview, preview, pick, highlight,
     horizontal:(x,z)=> x*Math.cos(yaw)-z*Math.sin(yaw)
   };

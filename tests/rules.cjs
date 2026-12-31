@@ -34,7 +34,8 @@ expect('square',[base,[0,0,1],[0,1,1],[0,1,0]]);
 expect('rectangle',[base,[0,1,0],[1,0,0],[1,1,0],[2,0,0],[2,1,0]]);
 expect('square',[base,[0,0,1],[0,0,2],[2,0,0],[2,0,1],[2,0,2],[1,0,2],[1,0,0]]);
 assert.equal(validCell(coord([5,23,-5])),true);
-for(const xyz of [[0,24,0],[-6,0,0],[0,-1,0],[0,0,5.5]]) assert.equal(validCell(coord(xyz)),false);
+for(const xyz of [[0,24,0],[-6,0,0],[100000,255,-100000]]) assert.equal(validCell(coord(xyz)),true);
+for(const xyz of [[0,256,0],[100001,0,0],[0,-1,0],[0,0,5.5]]) assert.equal(validCell(coord(xyz)),false);
 for(const name of Object.keys(vocabulary)) {
   assert.ok(fs.existsSync(path.join(__dirname,'../assets/voice/'+name+'.mp3')));
 }
@@ -52,6 +53,18 @@ const restored=createBook(catalog);
 assert.equal(restored.index,1);
 assert.equal(restored.islands[0].size,0);
 assert.equal(restored.islands[1].size,1);
+// Retired toys cannot lock an existing player out or discard their distant build.
+const oldIds=['red','blue','wood','tree','light','brick','star','ball','sword','hammer','bow','shield'];
+const oldBuild={id:'light',x:258,y:72,z:-51,turn:1,look:'village',team:1,gear:'bow'};
+const oldData={version:2,index:1,found:oldIds,islands:[[],[oldBuild,{...oldBuild,x:259,id:'bow'}],[]]};
+store.set('monster-blocks.worlds.v2',JSON.stringify(oldData));
+const upgraded=createBook(oldIds.slice(0,8).map(id=>({id})));
+assert.ok(upgraded.unlocked);
+assert.equal(upgraded.islands[1].size,1);
+assert.deepEqual({...upgraded.islands[1].get('258,72,-51')},{id:'light',x:258,y:72,z:-51,turn:1});
+assert.equal(upgraded.found.size,8);
+assert.ok(upgraded.save());
+assert.ok(createBook(oldIds.slice(0,8).map(id=>({id}))).unlocked);
 localStorage.setItem=()=>{throw new Error('Storage unavailable')};
 assert.equal(restored.save(),false);
 console.log('Vocabulary, shapes, bounds and save recovery passed.');
