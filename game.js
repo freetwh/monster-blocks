@@ -37,10 +37,18 @@ function shuffle(items) {
   return list;
 }
 
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const firstRequest = list => list.find(t => !book.found.has(t.id)) || list[0];
+
 function nextRequest() {
+  if (trays[page].every(t => book.found.has(t.id)) && book.found.size < toys.length) {
+    const target = trays.findIndex(items => items.some(t => !book.found.has(t.id)));
+    return {page: target, toy: firstRequest(trays[target])};
+  }
+  if (!book.found.has(request.id)) return {page, toy: request};
   const others = trays[page].filter(t => t !== request);
   const unseen = others.filter(t => !book.found.has(t.id));
-  request = shuffle(unseen.length ? unseen : others)[0];
+  return {page, toy: shuffle(unseen.length ? unseen : others)[0]};
 }
 
 function colored(toy) {
@@ -60,7 +68,8 @@ function control(enabled) {
 }
 
 function replay() {
-  if (phase === 'action') return;
+  if (phase === 'action' || launching) return;
+  if (phase === 'waiting') renderRequest();
   stage.nod();
   if (sound.muted && phase === 'guess') {
     for (const button of $('answers').children) {
@@ -91,13 +100,32 @@ function syncHints() {
 }
 
 function showRequest() {
+  if ($('collection').open || sound.muted || document.hidden) return renderRequest();
+  // The first question must be tappable even if the browser blocks autoplay.
+  if (!$('words').hasChildNodes()) {
+    renderRequest();
+    sound.say(request, true);
+    return;
+  }
+
+  // Keep a reply visible until playback starts. After manual navigation,
+  // remove the previous prompt so it can't refer to the wrong tray.
+  phase = 'waiting';
+  if (!$('words').querySelector('.response')) $('words').textContent = '…';
+  const token = round;
+  function reveal() {
+    if (token === round && phase === 'waiting') renderRequest();
+  }
+  sound.say(request, true, reveal).then(reveal);
+}
+
+function renderRequest() {
   phase = 'request';
   message(`<button class="request">
     <span lang="en"><span class="line">${colored(request)},</span>please!</span>
     <span class="replay">${icon('volume')}</span></button>`, request.name + ', please!');
   $('words').firstElementChild.onclick = replay;
   syncHints();
-  if (!$('collection').open) sound.say(request, true);
 }
 
 function showPick() {
@@ -154,8 +182,9 @@ async function pick(toy) {
   $('tray').hidden = true;
   $('answers').hidden = false;
   $('answers').replaceChildren();
-  const others = shuffle(toys.filter(t => t !== toy)).slice(0, 2);
-  for (const answer of shuffle([toy, ...others])) {
+  const answers = shuffle([toy, ...shuffle(toys.filter(t => t !== toy)).slice(0, 2)]);
+  sound.preload(answers.map(t => t.id));
+  for (const answer of answers) {
     const button = document.createElement('button');
     button.className = 'answer';
     button.lang = 'en';
@@ -168,7 +197,7 @@ async function pick(toy) {
 }
 
 async function perform(toy, button) {
-  if (phase === 'action') return;
+  if (phase === 'action' || launching) return;
   const token = ++round;
   const correct = toy === (mode === 'listen' ? request : selected);
   const fromTable = mode === 'listen';
@@ -181,25 +210,29 @@ async function perform(toy, button) {
     for (const b of buttons.values()) b.disabled = false;
   }
   else if (!correct) button.classList.add('tried');
-  sound.say(toy);
+  const confirmation = sound.say(toy);
+  const next = fromTable && !launching ? nextRequest() : null;
+  if (next) sound.prepare('request-' + next.toy.id);
   const reply = correct ? (fromTable ? '谢谢你！' : '猜对啦！') : '';
   const mark = !fromTable && !correct ? '?' : '!';
   message(`<div class="response"><span lang="en">${colored(toy)}${mark}</span>
     ${reply ? '<small>' + reply + '</small>' : ''}</div>`, toy.name + mark + reply);
-  await stage.act(toy, fromTable ? button.querySelector('img') : button, correct);
+  await Promise.all([
+    stage.act(toy, fromTable ? button.querySelector('img') : button, correct),
+    confirmation
+  ]);
   if (token !== round) return;
-  stage.reset();
   if (fromTable) {
-    if (trays[page].every(t => book.found.has(t.id)) && book.found.size < toys.length) {
-      const target = trays.findIndex(items => items.some(t => !book.found.has(t.id)));
-      changeTray(target);
-    } else {
-      if (correct || book.found.has(request.id)) nextRequest();
+    if (launching) return celebrate();
+    if (next.page !== page) changeTray(next.page);
+    else {
+      request = next.toy;
       setMode('listen');
     }
   } else if (correct) {
     setMode('direct');
   } else {
+    stage.reset();
     stage.hold(selected);
     guessPrompt(true);
   }
@@ -275,19 +308,20 @@ function collect(toy, source) {
   }
   if (book.found.size === UNLOCK && (mode === 'listen' || $('collection').open)) {
     launching = true;
-    setTimeout(() => {
-      if ($('collection').open) $('collection').close();
-      round++;
-      stage.reset();
-      $('fanfare').hidden = false;
-      sound.say({id:'build',name:"Let's build!"});
-      setTimeout(() => {
-        $('fanfare').hidden = true;
-        launching = false;
-        enterBuild(true);
-      }, 1650);
-    }, 1450);
+    sound.prepare('build');
+    sound.preload(Object.keys(vocabulary));
   }
+}
+
+async function celebrate() {
+  if ($('collection').open) $('collection').close();
+  round++;
+  stage.reset();
+  $('fanfare').hidden = false;
+  await Promise.all([delay(1650), sound.say({id:'build',name:"Let's build!"})]);
+  $('fanfare').hidden = true;
+  launching = false;
+  enterBuild(true);
 }
 
 function changeTray(index) {
@@ -296,9 +330,10 @@ function changeTray(index) {
   $('tray').style.setProperty('--columns',list.length);
   $('tray').replaceChildren(...list.map(t => buttons.get(t)));
   $('dots').innerHTML = trays.map((_,i) => i === page ? '<b></b>' : '<i></i>').join('');
-  request = list.find(t => !book.found.has(t.id)) || list[0];
+  request = firstRequest(list);
   updateBox();
   setMode(mode);
+  sound.preload([request.id, ...list.map(t => t.id), ...list.map(t => 'request-' + t.id)]);
 }
 
 function enterBuild(welcome = false) {
@@ -343,10 +378,11 @@ $('box').onclick = () => {
   if (mode==='listen' && phase==='action') setMode('listen');
   sound.stop();
   $('collection').showModal();
+  sound.preload(toys.map(t => t.id));
 };
 for (const close of document.querySelectorAll('dialog .close')) close.onclick = () => close.closest('dialog').close();
-$('earlier').onclick = () => changeTray(page-1);
-$('later').onclick = () => changeTray(page+1);
+$('earlier').onclick = () => !launching && changeTray(page-1);
+$('later').onclick = () => !launching && changeTray(page+1);
 
 for (const toy of toys) {
   const b = document.createElement('button');
@@ -360,11 +396,16 @@ for (const toy of toys) {
   const choice = b.cloneNode(true);
   choice.className = 'choice';
   choice.innerHTML = '<img src="' + imageOf(toy) + '" alt=""><span>' + toy.name + '</span>';
-  choice.onclick = () => {
+  choice.onclick = async () => {
     if (launching) return;
-    sound.say(toy);
+    const confirmation = sound.say(toy);
     collect(toy, choice);
     stage.pop(choice);
+    if (launching) {
+      round++; // Discard a director turn still running behind the collection.
+      await Promise.all([delay(1450), confirmation]);
+      celebrate();
+    }
   };
   $('allToys').append(choice);
   b.onclick = () => {
@@ -376,13 +417,13 @@ for (const toy of toys) {
       phase = 'request';
     }
     if (phase === 'pick') pick(toy);
-    else if (phase === 'request') perform(toy, b);
+    else if (phase === 'request' || phase === 'waiting') perform(toy, b);
   };
   buttons.set(toy, b);
 }
 $('tickle').onclick = replay;
-$('listen').onclick = () => setMode('listen');
-$('direct').onclick = () => setMode('direct');
+$('listen').onclick = () => !launching && setMode('listen');
+$('direct').onclick = () => !launching && setMode('direct');
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sound.stop();
 });

@@ -7,11 +7,63 @@ const sound = (() => {
   const toggle = document.getElementById('sound');
   let context;
   let muted = false;
-  let generation = 0;
+  let cancelVoice;
+  let unlocked = false;
+  let interacted = false;
+  const clips = new Map();
+  const loading = new Map();
+  let pending = new Set();
+  const pathFor = id => assetPath('assets/voice/' + id + '.mp3');
   const tones = new Set();
-  let activeSpeech = null;
+
+  // Keep the short MP3s compressed. The same mobile player can then use each
+  // local URL without another network request, even when revisiting a tray.
+  function load(id) {
+    pending.delete(id);
+    if (clips.has(id)) return Promise.resolve(clips.get(id));
+    if (loading.has(id)) return loading.get(id);
+    const path = pathFor(id);
+    if (path.startsWith('data:') || location.protocol === 'file:') {
+      clips.set(id, path);
+      return Promise.resolve(path);
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const task = fetch(path, {signal: controller.signal})
+      .then(response => {
+        if (!response.ok) throw new Error('Voice unavailable');
+        return response.blob();
+      })
+      .then(blob => {
+        const url = URL.createObjectURL(blob);
+        clips.set(id, url);
+        return url;
+      })
+      .catch(() => null) // A later tap can retry a failed download.
+      .finally(() => {
+        clearTimeout(timeout);
+        loading.delete(id);
+        pump();
+      });
+    loading.set(id, task);
+    return task;
+  }
+
+  // Limit background traffic. A clip needed now can skip the queue.
+  function pump() {
+    while (pending.size && loading.size < 3) {
+      load(pending.values().next().value);
+    }
+  }
+
+  function preload(ids) {
+    // Prioritize the visible tray if the child flips pages mid-download.
+    pending = new Set([...ids, ...pending].filter(id => !clips.has(id) && !loading.has(id)));
+    pump();
+  }
 
   function unlock() {
+    interacted = true;
     if (muted) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -20,41 +72,84 @@ const sound = (() => {
   }
 
   function stop() {
-    generation++;
-    voice.pause();
+    cancelVoice?.();
     for (const tone of tones) tone.stop();
     tones.clear();
-    if (activeSpeech) {
-      speechSynthesis.cancel();
-      activeSpeech = null;
-    }
-    face.classList.remove('speaking');
   }
 
-  function say(toy, request = false) {
+  // Manual taps replace the current voice. Automatic transitions wait on the
+  // returned promise, including a short breath after a natural ending.
+  function say(toy, request = false, onStart) {
     stop();
-    if (muted || document.hidden) return;
-    const token = generation;
-    const src = assetPath('assets/voice/' + (request ? 'request-' : '') + toy.id + '.mp3');
-    if (voice.getAttribute('src') !== src) voice.src = src;
-    else voice.currentTime = 0;
-    voice.onplaying = () => {
-      if (token === generation) face.classList.add('speaking');
-    };
-    voice.onended = () => face.classList.remove('speaking');
-    voice.play().catch(error => {
-      // Browser autoplay policies may require a tap on the speech balloon first.
-      if (token !== generation || error.name !== 'NotSupportedError' || !window.speechSynthesis) return;
-      const read = new SpeechSynthesisUtterance(toy.name + (request ? ', please!' : '!'));
-      read.lang = 'en-US';
-      read.rate = .85;
-      read.pitch = 1.25;
-      read.onstart = () => face.classList.add('speaking');
-      read.onend = read.onerror = () => {
-        if (generation === token) face.classList.remove('speaking');
-      };
-      activeSpeech = read;
-      speechSynthesis.speak(read);
+    if (muted || document.hidden) return Promise.resolve();
+    const id = (request ? 'request-' : '') + toy.id;
+    return new Promise(resolve => {
+      let timer, speech, started = false;
+      const active = () => cancelVoice === cancel;
+      function finish(ended = false) {
+        if (!active()) return;
+        cancelVoice = null;
+        clearTimeout(timer);
+        voice.onended = voice.onerror = null;
+        if (!voice.paused) voice.pause();
+        if (speech && !ended) speechSynthesis.cancel();
+        face.classList.remove('speaking');
+        if (ended) setTimeout(resolve, 160);
+        else resolve();
+      }
+      const cancel = () => finish();
+      cancelVoice = cancel;
+      function playing() {
+        if (!active() || started) return;
+        started = true;
+        clearTimeout(timer);
+        timer = setTimeout(cancel, 6000);
+        face.classList.add('speaking');
+        onStart?.();
+      }
+      function fallback() {
+        if (!active() || speech) return;
+        if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return cancel();
+        clearTimeout(timer);
+        timer = setTimeout(cancel, 3000);
+        speech = new SpeechSynthesisUtterance(toy.name + (request ? ', please!' : '!'));
+        speech.lang = 'en-US';
+        speech.rate = .85;
+        speech.pitch = 1.25;
+        speech.onstart = playing;
+        speech.onend = () => finish(true);
+        speech.onerror = cancel;
+        speechSynthesis.speak(speech);
+      }
+      function play(src) {
+        if (!active()) return;
+        if (!src) return fallback();
+        // Cached recordings need no network grace period if the player stalls.
+        if (clips.has(id)) {
+          clearTimeout(timer);
+          timer = setTimeout(cancel, 1800);
+        }
+        if (voice.getAttribute('src') !== src) voice.src = src;
+        else voice.currentTime = 0;
+        voice.onended = () => { if (voice.ended) finish(true); };
+        voice.onerror = () => { if (voice.error) fallback(); };
+        voice.play().then(() => {
+          if (!active()) return;
+          unlocked = true;
+          playing();
+        }, error => {
+          if (speech) return;
+          if (error.name === 'NotSupportedError') fallback();
+          else cancel(); // Autoplay blocked or explicitly interrupted.
+        });
+      }
+      // Even a stalled connection or a missing media event must release the turn.
+      timer = setTimeout(cancel, 4500);
+      if (clips.has(id)) play(clips.get(id));
+      else if (interacted && !unlocked) {
+        // iOS needs play() inside the first user gesture, even on a cold cache.
+        play(pathFor(id));
+      } else load(id).then(play);
     });
   }
 
@@ -90,5 +185,5 @@ const sound = (() => {
       onChange(muted);
     };
   }
-  return {setup, say, stop, effect, get muted() { return muted; }};
+  return {setup, say, stop, effect, preload, prepare: load, get muted() { return muted; }};
 })();

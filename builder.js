@@ -7,17 +7,17 @@ function createBuilder(book, toys) {
   const world=createWorld($('land'),{tool:()=>tool,tap});
   const islands=book.islands.map(cells=>({cells,past:[],future:[]}));
   let island, pieces, lastPlaced;
-  let current='build', palettePage=0, recent=[], spokenAt=0;
-  let guide, pendingWord, lastSpoken, wasSaved=true;
+  let current='build', palettePage=0, recent=[];
+  let guide, lastSpoken, wasSaved=true;
+  let speaking=Promise.resolve(), wordVersion=0;
   const narrow=matchMedia('(max-width: 550px)');
   const perPage=()=>narrow.matches ? 4 : 8;
 
   function speak(id) {
-    clearTimeout(pendingWord);
+    wordVersion++;
     lastSpoken=id;
     const name=vocabulary[id]?.[0] || byId.get(id).name;
-    sound.say({name,id});
-    spokenAt=performance.now();
+    speaking=sound.say({name,id});
     stage.nod();
   }
   function explain(id, subtitle, force=false) {
@@ -26,18 +26,20 @@ function createBuilder(book, toys) {
     $('phrase').textContent=name;
     $('meaning').textContent=subtitle || zh;
     $('announcement').textContent=name;
-    clearTimeout(pendingWord);
-    const wait=1620-(performance.now()-spokenAt);
-    if (force || (wait<=0 && lastSpoken!==id)) speak(id);
+    const version=++wordVersion;
+    if (force) speak(id);
     else if (id!==lastSpoken && !sound.muted && !document.hidden) {
-      // Keep only the latest move. Fast building never creates a backlog of words.
-      pendingWord=setTimeout(()=>speak(id),wait);
+      // Finish the previous word, then read just the most recent move.
+      sound.prepare(id);
+      speaking.then(()=>{
+        if (version===wordVersion && !document.hidden) speak(id);
+      });
     }
     recent=[id,...recent.slice(0,2)];
     clearTimeout(guide);
   }
   function refreshSound() {
-    if (sound.muted) clearTimeout(pendingWord);
+    if (sound.muted) wordVersion++;
     $('teacher').querySelector(':scope > svg use').setAttribute('href',sound.muted?'#mute':'#volume');
   }
   function save() {
@@ -74,7 +76,7 @@ function createBuilder(book, toys) {
     destination.push(item);
     apply(item,forward);
     sound.effect(forward?290:490,forward?720:140);
-    clearTimeout(pendingWord);
+    wordVersion++;
     notify(forward?'已重做':'已撤销',750);
   }
 
@@ -150,7 +152,9 @@ function createBuilder(book, toys) {
       if (drag?.token && event.isPrimary) {
         const {clientX:x,clientY:y}=event;
         // Ignore the synthetic click that follows pointerup after a drop.
-        button.addEventListener('click',e=>e.stopImmediatePropagation(),{once:true,capture:true,signal:AbortSignal.timeout(160)});
+        const blockClick=e=>e.stopImmediatePropagation();
+        button.addEventListener('click',blockClick,{once:true,capture:true});
+        setTimeout(()=>button.removeEventListener('click',blockClick,true),160);
         if (document.elementFromPoint(x,y)===$('land')) tap(world.pick(x,y),false);
       }
       finish();
@@ -189,7 +193,7 @@ function createBuilder(book, toys) {
   }
 
   function showGallery() {
-    clearTimeout(pendingWord);
+    wordVersion++;
     const preview=world.snapshot();
     try { localStorage.setItem('monster-blocks.thumbnail.'+book.index,preview); } catch {}
     $('slots').replaceChildren();
@@ -289,6 +293,8 @@ function createBuilder(book, toys) {
     refresh();
     recent=[];
     refreshSound();
+    sound.preload([...Object.keys(vocabulary), ...pieces]);
+    if (welcome) lastSpoken='build'; // Already spoken during the celebration.
     explain('build',island.cells.size?'点积木的面，接着搭':'点草地放第一块',!welcome);
     guide=setTimeout(()=>{
       $('meaning').textContent='滑动转视角，双指缩放';
@@ -298,7 +304,7 @@ function createBuilder(book, toys) {
   function leave() {
     clearTimeout(guide);
     clearTimeout(smileTimer);
-    clearTimeout(pendingWord);
+    wordVersion++;
     world.stop();
   }
   return {enter,leave,refreshSound};
