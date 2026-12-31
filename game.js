@@ -1,13 +1,20 @@
 'use strict';
 
 const toys = [
-  { id: 'red',    name: 'Red block',  width: 68 },
-  { id: 'blue',   name: 'Blue block', width: 78 },
-  { id: 'star',   name: 'Star',       width: 72 },
-  { id: 'ball',   name: 'Ball',       width: 67 },
-  { id: 'wheel',  name: 'Wheel',      width: 70 },
-  { id: 'rocket', name: 'Rocket',     width: 65 }
-];
+  ['red','Red block',70,'红积木'], ['blue','Blue block',81,'蓝积木'],
+  ['star','Star',76,'星星'], ['ball','Ball',70,'球'], ['wheel','Wheel',73,'车轮'],
+  ['rocket','Rocket',67,'火箭'], ['brick','Yellow brick',78,'黄砖'],
+  ['triangle','Triangle',73,'三角形'], ['window','Window',65,'窗户'],
+  ['door','Door',62,'门'], ['wood','Wood',78,'木头'],
+  ['tree','Tree',65,'树'], ['flower','Flower',53,'花'], ['light','Light',47,'灯'],
+  ['ladder','Ladder',58,'梯子'], ['flag','Flag',59,'旗子']
+].map(([id, name, width, zh]) => ({id,name,width,zh}));
+const trays = [toys.slice(0,6), toys.slice(6,11), toys.slice(11)];
+const book = createBook(toys);
+let page = 0;
+let builder;
+let launching = false;
+let flashTimer;
 const $ = id => document.getElementById(id);
 const icon = id => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const assetPath = path => window.embeddedFiles?.[path] || path;
@@ -17,9 +24,8 @@ const buttons = new Map();
 let mode = 'listen';
 let phase = 'request';
 let request = toys[0];
-let handoff = true;
+
 let selected = null;
-let next = [];
 let round = 0;
 
 function shuffle(items) {
@@ -32,12 +38,9 @@ function shuffle(items) {
 }
 
 function nextRequest() {
-  // Cover every toy once per cycle without repeating at a cycle boundary.
-  if (!next.length) {
-    next = shuffle(toys);
-    if (next[0] === request) next.push(next.shift());
-  }
-  request = next.shift();
+  const others = trays[page].filter(t => t !== request);
+  const unseen = others.filter(t => !book.found.has(t.id));
+  request = shuffle(unseen.length ? unseen : others)[0];
 }
 
 function colored(toy) {
@@ -94,24 +97,24 @@ function showRequest() {
     <span class="replay">${icon('volume')}</span></button>`, request.name + ', please!');
   $('words').firstElementChild.onclick = replay;
   syncHints();
-  sound.say(request, true);
+  if (!$('collection').open) sound.say(request, true);
 }
 
-function showPick(first = false) {
+function showPick() {
   phase = 'pick';
   selected = null;
   $('tickle').setAttribute('aria-label', '逗逗豆豆');
-  const title = first ? '轮到你当导演啦！' : '小导演，挑一个！';
+  const title = '小导演，挑一个！';
   message(`<div class="director-msg"><div class="title">${icon('clap')}${title}</div>
     <small>点个玩具，让大人猜英文</small></div>`, title + '点个玩具，让大人猜英文');
 }
 
-function setMode(value, first = false) {
+function setMode(value) {
   round++;
   mode = value;
-  if (mode === 'direct') handoff = false;
+  $('pages').hidden = false;
   stage.reset();
-  sound.stop();
+  if (!$('collection').open) sound.stop();
   selected = null;
   $('listen').setAttribute('aria-pressed', mode === 'listen');
   $('direct').setAttribute('aria-pressed', mode === 'direct');
@@ -121,7 +124,7 @@ function setMode(value, first = false) {
   for (const b of buttons.values()) b.classList.remove('taken');
   control(true);
   if (mode === 'listen') showRequest();
-  else showPick(first);
+  else showPick();
 }
 
 function guessPrompt(retry) {
@@ -143,6 +146,8 @@ async function pick(toy) {
   control(false);
   sound.stop();
   const source = buttons.get(toy);
+  $('pages').hidden = true;
+  collect(toy, source);
   source.classList.add('taken');
   await stage.catchToy(toy, source.querySelector('img'));
   if (token !== round) return;
@@ -169,7 +174,12 @@ async function perform(toy, button) {
   const fromTable = mode === 'listen';
   phase = 'action';
   control(false);
-  if (fromTable) button.classList.add('taken');
+  if (fromTable) {
+    collect(toy, button);
+    button.classList.add('taken');
+    // The next tap may interrupt a gag, even while the monster is rolling away.
+    for (const b of buttons.values()) b.disabled = false;
+  }
   else if (!correct) button.classList.add('tried');
   sound.say(toy);
   const reply = correct ? (fromTable ? '谢谢你！' : '猜对啦！') : '';
@@ -180,8 +190,13 @@ async function perform(toy, button) {
   if (token !== round) return;
   stage.reset();
   if (fromTable) {
-    if (correct) nextRequest();
-    setMode(correct && handoff ? 'direct' : 'listen', true);
+    if (trays[page].every(t => book.found.has(t.id)) && book.found.size < toys.length) {
+      const target = trays.findIndex(items => items.some(t => !book.found.has(t.id)));
+      changeTray(target);
+    } else {
+      if (correct || book.found.has(request.id)) nextRequest();
+      setMode('listen');
+    }
   } else if (correct) {
     setMode('direct');
   } else {
@@ -212,6 +227,127 @@ function setupFullscreen() {
   };
 }
 
+function notify(text, duration=2100) {
+  clearTimeout(flashTimer);
+  $('notice').textContent = text;
+  $('notice').hidden = false;
+  flashTimer = setTimeout(() => { $('notice').hidden = true; }, duration);
+}
+
+function updateBox() {
+  const count = book.found.size;
+  const ready = count >= UNLOCK;
+  $('game').classList.toggle('unlocked', ready);
+  $('go').hidden = !ready;
+  $('count').textContent = count + '/' + (ready ? toys.length : UNLOCK);
+  $('sum').textContent = count + ' / ' + toys.length;
+  $('openIsland').textContent = ready ? '去搭建' : '再选 ' + (UNLOCK-count) + ' 种，就能搭积木啦';
+  $('openIsland').disabled = !ready;
+  for (const node of [...buttons.values(), ...$('allToys').children]) {
+    const found = book.found.has(node.dataset.id);
+    node.classList.toggle('found', found);
+    node.setAttribute('aria-pressed', found);
+  }
+}
+
+function collect(toy, source) {
+  if (book.found.has(toy.id)) return;
+  book.found.add(toy.id);
+  if (!book.save()) notify('这次可以玩，进度暂时存不下来');
+  updateBox();
+  if (!$('collection').open && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const from = source.getBoundingClientRect(), to = $('box').getBoundingClientRect();
+    const img = document.createElement('img');
+    img.src = imageOf(toy);
+    img.className = 'flying';
+    img.alt = '';
+    const tx = to.left+to.height*.53, ty = to.top+to.height/2;
+    img.style.left = tx+'px';
+    img.style.top = ty+'px';
+    const dx = from.left+from.width/2-tx, dy = from.top+from.height*.43-ty;
+    $('game').append(img);
+    const motion = img.animate([
+      { transform:'translate('+dx+'px,'+dy+'px) scale(.3)', opacity:0 },
+      { transform:'translate('+dx*.65+'px,'+dy*.4+'px) rotate(-16deg)', opacity:1, offset:.47 },
+      { transform:'scale(.38)', opacity:.9 }
+    ],{duration:680,easing:'ease-in-out'});
+    motion.onfinish = () => { img.remove(); stage.pop($('box')); };
+  }
+  if (book.found.size === UNLOCK && (mode === 'listen' || $('collection').open)) {
+    launching = true;
+    setTimeout(() => {
+      if ($('collection').open) $('collection').close();
+      round++;
+      stage.reset();
+      $('fanfare').hidden = false;
+      sound.say({id:'build',name:"Let's build!"});
+      setTimeout(() => {
+        $('fanfare').hidden = true;
+        launching = false;
+        enterBuild(true);
+      }, 1650);
+    }, 1450);
+  }
+}
+
+function changeTray(index) {
+  page = (index + trays.length) % trays.length;
+  const list = trays[page];
+  $('tray').style.setProperty('--columns',list.length);
+  $('tray').replaceChildren(...list.map(t => buttons.get(t)));
+  $('dots').innerHTML = trays.map((_,i) => i === page ? '<b></b>' : '<i></i>').join('');
+  request = list.find(t => !book.found.has(t.id)) || list[0];
+  updateBox();
+  setMode(mode);
+}
+
+function enterBuild(welcome = false) {
+  if (launching || book.found.size < UNLOCK) return;
+  if ($('collection').open) $('collection').close();
+  round++;
+  stage.reset();
+  sound.stop();
+  $('playroom').hidden = true;
+  $('roomModes').hidden = true;
+  document.querySelector('.build-links').hidden = false;
+  $('island').hidden = false;
+  $('game').classList.add('building');
+  $('buddy').append($('actor'));
+  phase = 'build';
+  try {
+    builder ??= createBuilder(book, toys);
+    builder.enter(welcome);
+  } catch (err) {
+    console.error(err);
+    backRoom();
+    notify('积木岛没能打开，请用支持 3D 的浏览器重试');
+  }
+}
+
+function backRoom() {
+  builder?.leave();
+  $('playroom').hidden = false;
+  $('roomModes').hidden = false;
+  document.querySelector('.build-links').hidden = true;
+  $('island').hidden = true;
+  $('game').classList.remove('building');
+  $('tickle').before($('actor'));
+  setMode(mode);
+  stage.arrive();
+}
+
+$('backRoom').onclick = backRoom;
+$('go').onclick = $('openIsland').onclick = () => enterBuild();
+$('box').onclick = () => {
+  if (launching) return;
+  if (mode==='listen' && phase==='action') setMode('listen');
+  sound.stop();
+  $('collection').showModal();
+};
+for (const close of document.querySelectorAll('dialog .close')) close.onclick = () => close.closest('dialog').close();
+$('earlier').onclick = () => changeTray(page-1);
+$('later').onclick = () => changeTray(page+1);
+
 for (const toy of toys) {
   const b = document.createElement('button');
   b.className = 'toy';
@@ -221,12 +357,28 @@ for (const toy of toys) {
   b.style.setProperty('--w', toy.width + '%');
   b.innerHTML = `<span class="item"><img src="${imageOf(toy)}" alt=""></span>
     <span class="label">${toy.name}</span>`;
+  const choice = b.cloneNode(true);
+  choice.className = 'choice';
+  choice.innerHTML = '<img src="' + imageOf(toy) + '" alt=""><span>' + toy.name + '</span>';
+  choice.onclick = () => {
+    if (launching) return;
+    sound.say(toy);
+    collect(toy, choice);
+    stage.pop(choice);
+  };
+  $('allToys').append(choice);
   b.onclick = () => {
+    if (launching) return;
+    if (phase === 'action' && mode === 'listen') {
+      round++;
+      stage.reset();
+      for (const other of buttons.values()) other.classList.remove('taken');
+      phase = 'request';
+    }
     if (phase === 'pick') pick(toy);
     else if (phase === 'request') perform(toy, b);
   };
   buttons.set(toy, b);
-  $('tray').append(b);
 }
 $('tickle').onclick = replay;
 $('listen').onclick = () => setMode('listen');
@@ -234,11 +386,12 @@ $('direct').onclick = () => setMode('direct');
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sound.stop();
 });
-next = shuffle(toys.slice(1));
 setupFullscreen();
 sound.setup(muted => {
+  if (phase === 'build') return builder.refreshSound();
+  if ($('collection').open) return;
   syncHints();
   if (!muted && phase === 'request') replay();
 });
-setMode('listen');
+changeTray(Math.max(0,trays.findIndex(list => list.some(t=>!book.found.has(t.id)))));
 stage.arrive();

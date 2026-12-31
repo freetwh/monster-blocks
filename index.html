@@ -5,14 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffcb7c">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>豆豆的积木屋 · Red block, please!</title>
+  <title>豆豆的积木屋 · Let’s build!</title>
   <link rel="icon" href="assets/toys/red.webp">
   <link rel="preload" as="image" href="assets/room.webp">
   <link rel="preload" as="font" href="assets/fonts/fredoka-600.woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="sound.js"></script>
-  <script defer src="stage.js"></script>
-  <script defer src="game.js"></script>
+  <link rel="stylesheet" href="style.css?v=2.0">
+  <script defer src="sound.js?v=2.0"></script>
+  <script defer src="stage.js?v=2.0"></script>
+  <link rel="stylesheet" href="island.css?v=2.0">
+  <script defer src="vendor/three.min.js?v=2.0"></script>
+  <script defer src="models.js?v=2.0"></script>
+  <script defer src="blocks.js?v=2.0"></script>
+  <script defer src="world.js?v=2.0"></script>
+  <script defer src="builder.js?v=2.0"></script>
+  <script defer src="game.js?v=2.0"></script>
 </head>
 <body>
   <svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -45,22 +51,37 @@
       <symbol id="spark" viewBox="0 0 40 46">
         <path fill="currentColor" d="M17 3Q20-3 23 3C25 14 29 18 37 20Q43 23 37 26C28 28 25 32 23 43Q20 49 17 43C15 32 12 28 3 26Q-3 23 3 20C12 18 15 14 17 3"/>
       </symbol>
+      <symbol id="i-prev" viewBox="0 0 32 32"><path d="M20 6 10 16l10 10" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-forward" viewBox="0 0 32 32"><path d="m12 6 10 10-10 10" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-cross" viewBox="0 0 32 32"><path d="M7 7l18 18M25 7 7 25" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 32 32"><path d="M12 6 4 13l8 7M5 13h15a7 7 0 0 1 0 14h-4" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-redo" viewBox="0 0 32 32"><path d="M20 6l8 7-8 7m7-7H12a7 7 0 0 0 0 14h4" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-remove" viewBox="0 0 32 32"><path d="M12 27 4 19q-1-1 0-2L17 4q1-1 2 0l9 9q1 1 0 2L16 27H12m-3-15 11 11m-4 4h13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 32 32"><path d="M16 5v22M5 16h22" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 32 32"><path d="M5 16h22" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 32 32"><path d="M5 10V5h5m12 0h5v5M5 22v5h5m12 0h5v-5M16 11a5 5 0 1 1-.01 0" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-turn" viewBox="0 0 32 32"><path d="M9 11H3V5m0 6A14 14 0 0 1 28 16m-5 5h6v6m0-6A14 14 0 0 1 4 16M13 13h6v6h-6Z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-check" viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-home" viewBox="0 0 32 32"><path d="M3 15 16 4l13 11M7 13v14h6v-8h6v8h6V13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-gallery" viewBox="0 0 32 32"><path d="M4 9h8l3-4h9v4M3 10h26l-2 17H5ZM10 18l4 4 8-7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-play" viewBox="0 0 32 32"><path d="M13 7l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-cube" viewBox="0 0 32 32"><path d="m16 3 12 6.5v13L16 29 4 22.5v-13Zm0 26V16L4 9.5M16 16l12-6.5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-box" viewBox="0 0 52 48">
+        <path d="M4 20l22-8 22 8-22 12Z" fill="#8c4420"/>
+        <rect x="9" y="6" width="16" height="19" rx="3" transform="rotate(-13 17 14)" fill="#ff5b43" stroke="#b83e23" stroke-width="2"/>
+        <path d="M26 20 34 4Q35 2 37 4l10 17Z" fill="#ffda47" stroke="#cd7b10" stroke-width="2"/>
+        <circle cx="26" cy="18" r="8.5" fill="#22baf4" stroke="#1463af" stroke-width="2"/>
+        <path d="M4 20l22 6v19L5 39Z" fill="#ed9e43" stroke="#944818" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M48 20l-22 6v19l21-6Z" fill="#ce6b30" stroke="#944818" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M3 19l23 6 23-6v6l-23 6-23-6Z" fill="#ffcf62" stroke="#944818" stroke-width="2"/>
+        <path d="m15 29 2 4 4 1-3 2 .5 4-3.5-2.5L12 39l.5-4-3-3 4 .3Z" fill="#fff9bc"/>
+      </symbol>
     </defs>
   </svg>
   <main id="game" aria-label="豆豆的积木屋">
+    <div id="playroom">
     <div class="room" aria-hidden="true"></div>
     <div class="table" aria-hidden="true"></div>
-    <header>
-      <nav class="switch" aria-label="选择玩法">
-        <button id="listen" aria-pressed="true"><svg aria-hidden="true"><use href="#headphones"/></svg>听一听</button>
-        <button id="direct" aria-pressed="false"><svg aria-hidden="true"><use href="#clap"/></svg>小导演</button>
-      </nav>
-      <div class="tools">
-        <button class="round" id="sound" aria-label="关闭声音"><svg aria-hidden="true"><use href="#volume"/></svg></button>
-        <button class="round" id="fullscreen" aria-label="全屏" hidden><svg aria-hidden="true"><use href="#expand"/></svg></button>
-      </div>
-    </header>
-
     <div class="sill-shadow" aria-hidden="true"></div>
     <div id="actor" aria-hidden="true">
       <img class="body" src="assets/body.webp" alt="">
@@ -139,9 +160,74 @@
       </svg>
       <div id="words"></div>
     </section>
+    <div id="pages">
+      <button id="earlier" class="round" aria-label="上一组"><svg><use href="#i-prev"/></svg></button>
+      <button id="later" class="round" aria-label="下一组"><svg><use href="#i-forward"/></svg></button>
+      <div id="dots" aria-hidden="true"></div>
+    </div>
     <div id="tray" role="group" aria-label="桌上的玩具"></div>
     <div id="answers" role="group" aria-label="猜一猜英文" hidden></div>
     <div id="effects" aria-hidden="true"></div>
+    </div>
+    <header>
+      <nav id="roomModes" class="switch" aria-label="选择玩法">
+        <button id="listen" aria-pressed="true"><svg aria-hidden="true"><use href="#headphones"/></svg>听一听</button>
+        <button id="direct" aria-pressed="false"><svg aria-hidden="true"><use href="#clap"/></svg>小导演</button>
+      </nav>
+      <div class="build-links" hidden>
+        <button id="backRoom" class="pill"><svg><use href="#i-home"/></svg>积木屋</button>
+        <button id="gallery" class="round" aria-label="我的作品" title="我的作品"><svg><use href="#i-gallery"/></svg></button>
+      </div>
+      <div class="tools">
+        <button id="box" class="pill" title="打开积木箱"><svg><use href="#i-box"/></svg><span id="boxName">积木箱</span><b id="count">0/12</b></button>
+        <button id="go" class="pill green" hidden>去搭建<svg><use href="#i-play"/></svg></button>
+        <button class="round" id="sound" aria-label="关闭声音"><svg aria-hidden="true"><use href="#volume"/></svg></button>
+        <button class="round" id="fullscreen" aria-label="全屏" hidden><svg aria-hidden="true"><use href="#expand"/></svg></button>
+      </div>
+    </header>
+
+    <section id="island" aria-label="自由搭建" hidden>
+      <canvas id="land" aria-label="积木岛，点草地或积木拼接，拖动旋转，长按拆除"></canvas>
+      <button id="teacher" aria-label="再听一次">
+        <span id="buddy"></span>
+        <span class="caption"><strong lang="en" id="phrase">Let's build!</strong><span id="meaning">点草地放积木</span></span>
+        <svg><use href="#volume"/></svg>
+      </button>
+      <div class="rail edits" role="group" aria-label="编辑">
+        <button class="round" id="undo" title="撤销" aria-label="撤销"><svg><use href="#i-undo"/></svg></button>
+        <button class="round" id="redo" title="重做" aria-label="重做"><svg><use href="#i-redo"/></svg></button>
+        <button class="round" id="eraser" title="拆除" aria-label="拆除模式" aria-pressed="false"><svg><use href="#i-remove"/></svg></button>
+      </div>
+      <div class="rail view" role="group" aria-label="视角">
+        <button class="round" id="closer" title="放大" aria-label="放大"><svg><use href="#i-plus"/></svg></button>
+        <button class="round" id="resetView" title="回到正面" aria-label="回到正面"><svg><use href="#i-fit"/></svg></button>
+        <button class="round" id="farther" title="缩小" aria-label="缩小"><svg><use href="#i-minus"/></svg></button>
+      </div>
+      <div id="dock">
+        <button class="round" id="prevPieces" aria-label="上一组积木"><svg><use href="#i-prev"/></svg></button>
+        <div id="pieces" role="group" aria-label="选择积木"></div>
+        <button class="round" id="nextPieces" aria-label="下一组积木"><svg><use href="#i-forward"/></svg></button>
+        <button id="turnPiece" title="积木转向" aria-label="积木转向"><svg><use href="#i-turn"/></svg>转向</button>
+      </div>
+    </section>
+    <dialog class="sheet" id="collection" aria-labelledby="boxTitle">
+      <button class="round close" aria-label="关闭积木箱"><svg><use href="#i-cross"/></svg></button>
+      <div class="sheet-title"><svg><use href="#i-box"/></svg><b id="boxTitle">我的积木箱</b><span id="sum"></span></div>
+      <div id="allToys"></div>
+      <button id="openIsland" class="pill green">去搭建</button>
+    </dialog>
+    <dialog class="sheet" id="projects" aria-labelledby="galleryTitle">
+      <button class="round close" aria-label="关闭我的作品"><svg><use href="#i-cross"/></svg></button>
+      <div class="sheet-title" id="galleryTitle">我的作品</div>
+      <div id="slots"></div>
+      <p id="saveState"></p>
+      <button class="pill" id="wipe">清空这座岛</button>
+      <div id="confirmWipe" hidden>清空这座岛上的所有积木？
+        <button class="pill" id="cancelWipe">取消</button><button class="pill danger" id="doWipe">清空</button>
+      </div>
+    </dialog>
+    <div id="fanfare" hidden><strong>Let's build!</strong><span>积木收好啦，一起搭吧！</span></div>
+    <div id="notice" hidden role="status"></div>
     <div id="announcement" class="library" role="status" aria-live="polite"></div>
   </main>
 </body>

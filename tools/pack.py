@@ -14,11 +14,15 @@ def data_url(file):
 
 def pack():
     page = (ROOT / 'index.html').read_text(encoding='utf-8')
-    css = (ROOT / 'style.css').read_text(encoding='utf-8')
+    # Query strings refresh browser caches on a release. The bundle uses local files.
+    page = re.sub(r'([.](?:js|css))\?v=[\d.]+"', r'\1"', page)
     license_text = (ROOT / 'assets/fonts/Fredoka-OFL.txt').read_text(encoding='utf-8')
-    page = page.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + css + '\n</style>')
+    license_text += "\n" + (ROOT / 'vendor/THREE-LICENSE.txt').read_text(encoding='utf-8')
+    for stylesheet in ('style.css', 'island.css'):
+        css = (ROOT / stylesheet).read_text(encoding='utf-8')
+        page = page.replace(f'<link rel="stylesheet" href="{stylesheet}">', '<style>\n' + css + '\n</style>')
     page = re.sub(r'  <link rel="preload" [^>]+>\n', '', page)
-    scripts = re.findall(r'  <script defer src="([\w.]+)"></script>\n', page)
+    scripts = re.findall(r'  <script defer src="([\w./]+)"></script>\n', page)
     resources = {}
     for file in sorted((ROOT / 'assets').rglob('*')):
         if file.suffix not in MEDIA:

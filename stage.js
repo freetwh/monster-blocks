@@ -83,7 +83,7 @@ function createStage() {
   }
 
   document.addEventListener('pointermove', event => {
-    if (event.pointerType === 'mouse' && !actor.classList.contains('acting')) lookAt(event.clientX, event.clientY);
+    if (!$('playroom').hidden && event.pointerType === 'mouse' && !actor.classList.contains('acting')) lookAt(event.clientX, event.clientY);
   });
   document.addEventListener('pointerleave', () => { gaze.style.transform = ''; });
 
@@ -359,6 +359,26 @@ function createStage() {
     return wait(2640);
   }
 
+  function discover(toy, source) {
+    if (['triangle','brick'].includes(toy.id)) return hat(toy, source);
+    const item = hold(toy);
+    flyFrom(item, source);
+    const lift = ['ladder','tree','flag'].includes(toy.id);
+    gesture('happy', 490, 880);
+    at(450, () => {
+      if (toy.id === 'light') item.style.filter = 'drop-shadow(0 0 1.6em gold)';
+      burst(item, 12, .46);
+      sound.effect(410,1030,.18);
+      animate(item, [
+        {transform:'none'}, {transform:lift ? 'translateY(-32%) rotate(-14deg)' : 'rotate(-14deg)'},
+        {transform:'rotate(13deg)'}, {transform:'none'}
+      ], 860);
+      nod();
+    });
+    vanish(item, 1370);
+    return wait(1570);
+  }
+
   function act(toy, source, correct) {
     actor.classList.remove('holding');
     actor.classList.add('acting');
@@ -370,7 +390,7 @@ function createStage() {
       return wait(1470);
     }
     const reactions = {red:hat, blue:phone, star, ball:bounce, wheel:ride, rocket:ride};
-    return reactions[toy.id](toy, source);
+    return (reactions[toy.id] || discover)(toy, source);
   }
 
   return {arrive, pop, reset, nod, catchToy, hold, act};
