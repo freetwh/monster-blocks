@@ -1002,7 +1002,9 @@ const sound = (() => {
     }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
-    const task = fetch(path, {signal: controller.signal})
+    // Use the same request mode as the same-origin preload links. WebKit
+    // otherwise fetches both opening clips twice.
+    const task = fetch(path, {mode: 'no-cors', credentials: 'include', signal: controller.signal})
       .then(response => {
         if (!response.ok) throw new Error('Voice unavailable');
         return response.blob();

@@ -45,7 +45,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 def check(page, url):
-    errors = []
+    errors, requests = [], []
+    page.on('request', lambda request: requests.append(request.url))
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.set_default_timeout(8000)
     page.add_init_script(OBSERVE)
@@ -64,6 +65,7 @@ def check(page, url):
     release_question.set()
     page.wait_for_selector('.request')
     events = page.evaluate('trace')
+    assert requests.count(url + 'assets/voice/red.mp3') == 1, 'Opening preload was not reused'
     assert [e for e, _ in events[:2]] == ['playing', 'ended'], events
     assert sorted(e for e, _ in events[2:]) == ['playing', 'prompt'], events
     assert events[2][1] - events[1][1] >= 120, events
