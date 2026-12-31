@@ -305,7 +305,6 @@ function createToyModels(THREE) {
   }
 
   return function makeToy(id) {
-    if (GEAR.includes(id)) return createGearModel(THREE,id);
     if (!cache.has(id)) cache.set(id, bake(id));
     const mesh = new THREE.Mesh(cache.get(id), paint);
     mesh.castShadow = mesh.receiveShadow = true;
