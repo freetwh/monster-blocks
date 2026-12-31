@@ -34,7 +34,11 @@
 
 ## 保存和离线游玩
 
-收集进度和三座岛自动保存在当前浏览器的本机存储里。换设备、换浏览器、清除网站数据或退出无痕模式都可能让之前的作品不可见。请使用支持 WebGL 的浏览器。
+收集进度和三座岛自动保存在当前浏览器的本机存储里。刷新或再打开时，没选够 12 种就从还没收集的玩具继续。已经选够 12 种就直接回到上次打开的积木岛，空地也会保留。
+
+想继续收集或玩“小导演”，点左上角的“积木屋”。16 种都收齐后，点任意玩具可以听英文、看豆豆表演。点“再玩一轮”让豆豆重新出题，玩具和作品都会保留。
+
+换设备、换浏览器、清除网站数据或退出无痕模式都可能让之前的作品不可见。请使用支持 WebGL 的浏览器。
 
 - 电脑上可以把 [standalone/index.html](standalone/index.html) 下载到本地，用浏览器直接打开，图像、3D 引擎和语音都已内嵌。
 - Mac 和手机在同一 Wi-Fi 下时，也可以双击「手机开玩.command」，在手机上打开终端显示的地址。按 Control + C 停止分享。局域网和线上地址各自保存进度。
@@ -43,7 +47,7 @@
 
 网页直接从仓库根目录发布到 GitHub Pages。无需安装运行依赖。修改源码后运行 `node tests/rules.cjs` 检查方位、形状和存档，再运行 `python3 tools/pack.py` 更新单文件版。
 
-安装 Python 版 Playwright 后，运行 `python3 tests/audio.py chrome` 或 `python3 tests/audio.py webkit`。测试会启动本地服务器，故意延迟回应和下一题的录音，再检查播完换题、连点、静音和收齐玩具时的语音顺序。
+安装 Python 版 Playwright 后，运行 `python3 tests/audio.py chrome` 或 `python3 tests/audio.py webkit`。测试会启动本地服务器，故意延迟回应和下一题的录音，再检查播完换题、连点、静音和收齐玩具时的语音顺序。运行 `python3 tests/resume.py chrome` 或 `python3 tests/resume.py webkit` 检查刷新后如何恢复收集进度和作品。
 
 - `game.js`、`stage.js` 管理选材、出题、换手和角色表演。
 - `blocks.js`、`builder.js` 管理空间关系、提示、编辑记录和本机存档。

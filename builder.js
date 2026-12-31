@@ -47,11 +47,9 @@ function createBuilder(book, toys) {
     if (!saved && wasSaved) notify('作品暂时存不下来，请先保留这个页面');
     wasSaved=saved;
   }
-  function refresh(placed) {
-    world.setBlocks(island.cells,placed);
+  function updateHistoryButtons() {
     $('undo').disabled=!island.past.length;
     $('redo').disabled=!island.future.length;
-    save();
   }
   function apply(change,forward,placed) {
     const from=forward ? change.before : change.after;
@@ -59,7 +57,9 @@ function createBuilder(book, toys) {
     for (const b of from) island.cells.delete(cellKey(b));
     for (const b of to) island.cells.set(cellKey(b),b);
     lastPlaced=placed;
-    refresh(placed);
+    world.setBlocks(island.cells,placed);
+    updateHistoryButtons();
+    save();
   }
   function edit(before, after, placed) {
     const change={before,after};
@@ -223,6 +223,7 @@ function createBuilder(book, toys) {
         if (active) return;
         book.index=index;
         enter(false);
+        save();
       };
       $('slots').append(el);
     });
@@ -282,7 +283,7 @@ function createBuilder(book, toys) {
     }
   });
 
-  function enter(welcome) {
+  function enter(skipGreeting) {
     island=islands[book.index];
     lastPlaced=null;
     pieces=order.filter(id=>book.found.has(id));
@@ -290,12 +291,13 @@ function createBuilder(book, toys) {
     tool.erase=false;
     world.start(island.cells);
     showPalette(Math.floor(pieces.indexOf(tool.id)/perPage()));
-    refresh();
+    updateHistoryButtons();
     recent=[];
     refreshSound();
     sound.preload([...Object.keys(vocabulary), ...pieces]);
-    if (welcome) lastSpoken='build'; // Already spoken during the celebration.
-    explain('build',island.cells.size?'点积木的面，接着搭':'点草地放第一块',!welcome);
+    // A reload or the end of the celebration should not replay the greeting.
+    if (skipGreeting) lastSpoken='build';
+    explain('build',island.cells.size?'点积木的面，接着搭':'点草地放第一块',!skipGreeting);
     guide=setTimeout(()=>{
       $('meaning').textContent='滑动转视角，双指缩放';
       guide=setTimeout(()=>{ $('meaning').textContent='点积木拼接，长按拆除'; },4800);

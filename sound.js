@@ -45,7 +45,9 @@ const sound = (() => {
       .finally(() => {
         clearTimeout(timeout);
         loading.delete(id);
-        pump();
+        // A reload may cancel fetches before pagehide. Only continue preloading
+        // if this page gets another frame.
+        requestAnimationFrame(pump);
       });
     loading.set(id, task);
     return task;

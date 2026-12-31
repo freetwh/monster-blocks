@@ -14,6 +14,8 @@ const book = createBook(toys);
 let page = 0;
 let builder;
 let launching = false;
+let reviewing = false;
+let boxVoice;
 let flashTimer;
 const $ = id => document.getElementById(id);
 const icon = id => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
@@ -39,12 +41,18 @@ function shuffle(items) {
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const firstRequest = list => list.find(t => !book.found.has(t.id)) || list[0];
+const freePlay = () => book.found.size === toys.length && !reviewing;
+
+function collectionPage() {
+  const missing = list => list.some(t => !book.found.has(t.id));
+  if (missing(trays[page])) return page;
+  const target = trays.findIndex(missing);
+  return target < 0 ? page : target;
+}
 
 function nextRequest() {
-  if (trays[page].every(t => book.found.has(t.id)) && book.found.size < toys.length) {
-    const target = trays.findIndex(items => items.some(t => !book.found.has(t.id)));
-    return {page: target, toy: firstRequest(trays[target])};
-  }
+  const target = collectionPage();
+  if (target !== page) return {page: target, toy: firstRequest(trays[target])};
   if (!book.found.has(request.id)) return {page, toy: request};
   const others = trays[page].filter(t => t !== request);
   const unseen = others.filter(t => !book.found.has(t.id));
@@ -69,6 +77,7 @@ function control(enabled) {
 
 function replay() {
   if (phase === 'action' || launching) return;
+  if (phase === 'complete') return startReview();
   if (phase === 'waiting') renderRequest();
   stage.nod();
   if (sound.muted && phase === 'guess') {
@@ -99,7 +108,21 @@ function syncHints() {
   }
 }
 
+function startReview() {
+  if (launching) return;
+  reviewing = true;
+  changeTray(page);
+}
+
 function showRequest() {
+  if (freePlay()) {
+    phase = 'complete';
+    $('tickle').setAttribute('aria-label', '再玩一轮');
+    message(`<button class="director-msg" id="review"><span class="title">${icon('spark')}都收齐啦！</span>
+      <span class="chip">再玩一轮</span></button>`, '玩具都收齐啦！点玩具听英文，也可以再玩一轮。');
+    $('review').onclick = startReview;
+    return;
+  }
   if ($('collection').open || sound.muted || document.hidden) return renderRequest();
   // The first question must be tappable even if the browser blocks autoplay.
   if (!$('words').hasChildNodes()) {
@@ -199,8 +222,8 @@ async function pick(toy) {
 async function perform(toy, button) {
   if (phase === 'action' || launching) return;
   const token = ++round;
-  const correct = toy === (mode === 'listen' ? request : selected);
   const fromTable = mode === 'listen';
+  const correct = fromTable ? freePlay() || toy === request : toy === selected;
   phase = 'action';
   control(false);
   if (fromTable) {
@@ -211,7 +234,7 @@ async function perform(toy, button) {
   }
   else if (!correct) button.classList.add('tried');
   const confirmation = sound.say(toy);
-  const next = fromTable && !launching ? nextRequest() : null;
+  const next = fromTable && !launching && !freePlay() ? nextRequest() : null;
   if (next) sound.prepare('request-' + next.toy.id);
   const reply = correct ? (fromTable ? '谢谢你！' : '猜对啦！') : '';
   const mark = !fromTable && !correct ? '?' : '!';
@@ -224,11 +247,9 @@ async function perform(toy, button) {
   if (token !== round) return;
   if (fromTable) {
     if (launching) return celebrate();
-    if (next.page !== page) changeTray(next.page);
-    else {
-      request = next.toy;
-      setMode('listen');
-    }
+    if (next && next.page !== page) return changeTray(next.page);
+    if (next) request = next.toy;
+    setMode('listen');
   } else if (correct) {
     setMode('direct');
   } else {
@@ -324,7 +345,7 @@ async function celebrate() {
   enterBuild(true);
 }
 
-function changeTray(index) {
+function changeTray(index, nextMode = mode) {
   page = (index + trays.length) % trays.length;
   const list = trays[page];
   $('tray').style.setProperty('--columns',list.length);
@@ -332,11 +353,11 @@ function changeTray(index) {
   $('dots').innerHTML = trays.map((_,i) => i === page ? '<b></b>' : '<i></i>').join('');
   request = firstRequest(list);
   updateBox();
-  setMode(mode);
+  setMode(nextMode);
   sound.preload([request.id, ...list.map(t => t.id), ...list.map(t => 'request-' + t.id)]);
 }
 
-function enterBuild(welcome = false) {
+function enterBuild(skipGreeting = false) {
   if (launching || book.found.size < UNLOCK) return;
   if ($('collection').open) $('collection').close();
   round++;
@@ -351,7 +372,7 @@ function enterBuild(welcome = false) {
   phase = 'build';
   try {
     builder ??= createBuilder(book, toys);
-    builder.enter(welcome);
+    builder.enter(skipGreeting);
   } catch (err) {
     console.error(err);
     backRoom();
@@ -367,7 +388,8 @@ function backRoom() {
   $('island').hidden = true;
   $('game').classList.remove('building');
   $('tickle').before($('actor'));
-  setMode(mode);
+  reviewing = false;
+  changeTray(collectionPage());
   stage.arrive();
 }
 
@@ -375,10 +397,19 @@ $('backRoom').onclick = backRoom;
 $('go').onclick = $('openIsland').onclick = () => enterBuild();
 $('box').onclick = () => {
   if (launching) return;
-  if (mode==='listen' && phase==='action') setMode('listen');
   sound.stop();
   $('collection').showModal();
+  if (mode === 'listen' && phase === 'action') setMode('listen');
   sound.preload(toys.map(t => t.id));
+};
+$('collection').onclose = async () => {
+  // The child may have collected the requested toy inside the box.
+  if (launching || phase !== 'request' || reviewing || !book.found.has(request.id)) return;
+  const token = round;
+  phase = 'action';
+  $('words').textContent = '…';
+  await boxVoice;
+  if (token === round && !$('collection').open) changeTray(collectionPage());
 };
 for (const close of document.querySelectorAll('dialog .close')) close.onclick = () => close.closest('dialog').close();
 $('earlier').onclick = () => !launching && changeTray(page-1);
@@ -398,12 +429,12 @@ for (const toy of toys) {
   choice.innerHTML = '<img src="' + imageOf(toy) + '" alt=""><span>' + toy.name + '</span>';
   choice.onclick = async () => {
     if (launching) return;
-    const confirmation = sound.say(toy);
+    boxVoice = sound.say(toy);
     collect(toy, choice);
     stage.pop(choice);
     if (launching) {
       round++; // Discard a director turn still running behind the collection.
-      await Promise.all([delay(1450), confirmation]);
+      await Promise.all([delay(1450), boxVoice]);
       celebrate();
     }
   };
@@ -417,12 +448,12 @@ for (const toy of toys) {
       phase = 'request';
     }
     if (phase === 'pick') pick(toy);
-    else if (phase === 'request' || phase === 'waiting') perform(toy, b);
+    else if (phase === 'request' || phase === 'waiting' || phase === 'complete') perform(toy, b);
   };
   buttons.set(toy, b);
 }
 $('tickle').onclick = replay;
-$('listen').onclick = () => !launching && setMode('listen');
+$('listen').onclick = () => !launching && changeTray(collectionPage(), 'listen');
 $('direct').onclick = () => !launching && setMode('direct');
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sound.stop();
@@ -434,5 +465,7 @@ sound.setup(muted => {
   syncHints();
   if (!muted && phase === 'request') replay();
 });
-changeTray(Math.max(0,trays.findIndex(list => list.some(t=>!book.found.has(t.id)))));
-stage.arrive();
+// Unlocking is permanent for this save. Returning to the room is always optional.
+$('game').hidden = false;
+if (book.found.size >= UNLOCK) enterBuild(true);
+else backRoom();
