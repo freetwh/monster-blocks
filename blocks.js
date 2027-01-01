@@ -4,6 +4,7 @@
 const GRID = 100000;
 const HEIGHT = 256;
 const UNLOCK = 12;
+const ISLAND_COUNT = 12;
 const cellKey = ({x, y, z}) => x + ',' + y + ',' + z;
 const validCell = ({x, y, z}) => [x, y, z].every(Number.isInteger) &&
   Math.abs(x) <= GRID && Math.abs(z) <= GRID && y >= 0 && y < HEIGHT;
@@ -16,7 +17,8 @@ function createBook(catalog) {
     try {
       const data = JSON.parse(localStorage.getItem(name));
       if (data?.version !== 2 || !Array.isArray(data.found) || !Array.isArray(data.islands) ||
-          data.islands.length !== 3 || ![0,1,2].includes(data.index)) return;
+          ![3, ISLAND_COUNT].includes(data.islands.length) || !data.islands.every(Array.isArray) ||
+          !Number.isInteger(data.index) || data.index < 0 || data.index >= data.islands.length) return;
       const found = new Set(data.found.filter(id => ids.has(id)));
       // Keep previously earned access if a gallery update retires a toy.
       const unlocked = data.unlocked === true || new Set(data.found.filter(id =>
@@ -36,8 +38,10 @@ function createBook(catalog) {
   }
   const original = read(key);
   const book = original || read(backup) || {
-    found: new Set(), completed:new Set(), islands: [new Map(), new Map(), new Map()], index: 0
+    found: new Set(), completed:new Set(), islands: [], index: 0
   };
+  // Expand old three-island saves in memory. Keep the original intact until the next save.
+  while (book.islands.length < ISLAND_COUNT) book.islands.push(new Map());
   const hadAccess = book.unlocked;
   Object.defineProperty(book,'unlocked',{get:()=>hadAccess || book.found.size>=UNLOCK});
   let last = original && localStorage.getItem(key);

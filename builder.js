@@ -435,18 +435,26 @@ function createBuilder(book, toys) {
   function showGallery() {
     dismissEdit();
     wordVersion++;
-    const preview=world.snapshot();
-    try { localStorage.setItem('monster-blocks.thumbnail.'+book.index,preview); } catch {}
+    const preview=island.cells.size ? world.snapshot() : null;
+    const thumbnailKey='monster-blocks.thumbnail.'+book.index;
+    try {
+      if (preview) localStorage.setItem(thumbnailKey,preview);
+      else localStorage.removeItem(thumbnailKey);
+    } catch {}
     $('slots').replaceChildren();
     $('confirmWipe').hidden=true;
     $('wipe').hidden=!island.cells.size;
-    $('saveState').textContent=book.saved ? '作品已自动保存在这台设备上' : '作品暂时存不下来，请保留这个页面';
+    const name='积木岛 '+(book.index+1);
+    $('wipe').textContent='清空'+name;
+    $('wipeQuestion').textContent='确定清空'+name+'？';
+    $('saveState').textContent=book.saved ? '已自动保存到本机' : '作品暂时存不下来，请保留这个页面';
     islands.forEach(({cells},index)=>{
       const el=document.createElement('button');
       const active=index===book.index;
       el.className='slot'+(active?' current':'');
+      if (active) el.setAttribute('aria-current','true');
       let thumb=active ? preview : null;
-      if (!active) {
+      if (!active && cells.size) {
         try { thumb=localStorage.getItem('monster-blocks.thumbnail.'+index); } catch {}
       }
       const frame=document.createElement('span');
@@ -458,7 +466,7 @@ function createBuilder(book, toys) {
         frame.append(img);
       } else frame.innerHTML=icon(cells.size ? 'i-cube' : 'i-plus');
       el.append(frame);
-      el.insertAdjacentHTML('beforeend','<b>积木岛 '+(index+1)+'</b><small>'+(active?'当前 · ':'')+(cells.size ? cells.size+' 块积木' : '空地')+'</small>');
+      el.insertAdjacentHTML('beforeend','<b>积木岛 '+(index+1)+'</b><small>'+(cells.size ? cells.size+' 块积木' : '空地')+'</small>');
       el.onclick=()=>{
         $('projects').close();
         if (active) return;

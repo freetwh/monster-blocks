@@ -14,15 +14,15 @@
   <link rel="stylesheet" href="style.css?v=2.0">
   <script defer src="sound.js?v=2.0.3"></script>
   <script defer src="stage.js?v=2.0"></script>
-  <link rel="stylesheet" href="island.css?v=2.2.1">
+  <link rel="stylesheet" href="island.css?v=2.2.2">
   <script defer src="vendor/three.min.js?v=2.0"></script>
   <script defer src="models.js?v=2.2"></script>
-  <script defer src="blocks.js?v=2.2"></script>
+  <script defer src="blocks.js?v=2.2.2"></script>
   <script defer src="studio.js?v=2.2"></script>
   <script defer src="scenes.js?v=2.2"></script>
   <script defer src="meadow.js?v=2.2"></script>
   <script defer src="world.js?v=2.2.1"></script>
-  <script defer src="builder.js?v=2.2.1"></script>
+  <script defer src="builder.js?v=2.2.2"></script>
   <script defer src="game.js?v=2.2"></script>
 </head>
 <body>
@@ -259,12 +259,15 @@
     </dialog>
     <dialog class="sheet" id="projects" aria-labelledby="galleryTitle">
       <button class="round close" aria-label="关闭我的作品"><svg><use href="#i-cross"/></svg></button>
-      <div class="sheet-title" id="galleryTitle">我的作品</div>
+      <div class="sheet-title" id="galleryTitle"><svg aria-hidden="true"><use href="#i-gallery"/></svg>我的作品</div>
       <div id="slots"></div>
-      <p id="saveState"></p>
-      <button class="pill" id="wipe">清空这座岛</button>
-      <div id="confirmWipe" hidden>清空这座岛上的所有积木？
-        <button class="pill" id="cancelWipe">取消</button><button class="pill danger" id="doWipe">清空</button>
+      <div class="project-actions">
+        <span id="saveState"></span>
+        <button class="pill" id="wipe"></button>
+        <div id="confirmWipe" hidden>
+          <span id="wipeQuestion"></span>
+          <button class="pill" id="cancelWipe">取消</button><button class="pill danger" id="doWipe">清空</button>
+        </div>
       </div>
     </dialog>
     <div id="fanfare" hidden><strong>Let's build!</strong><span>积木收好啦，一起搭吧！</span></div>

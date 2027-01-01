@@ -40,7 +40,10 @@ for(const name of Object.keys(vocabulary)) {
   assert.ok(fs.existsSync(path.join(__dirname,'../assets/voice/'+name+'.mp3')));
 }
 const catalog=[{id:'red'}];
+const saveKey='monster-blocks.worlds.v2';
 const book=createBook(catalog);
+assert.equal(book.islands.length,12);
+assert.equal(new Set(book.islands).size,12);
 book.found.add('red');
 book.islands[1].set('0,0,0',coord(base));
 book.index=1;
@@ -48,7 +51,7 @@ assert.ok(book.save());
 book.islands[0].set('0,0,1',coord([0,0,1]));
 assert.ok(book.save());
 assert.equal(createBook(catalog).islands[0].size,1);
-store.set('monster-blocks.worlds.v2','{');
+store.set(saveKey,'{');
 const restored=createBook(catalog);
 assert.equal(restored.index,1);
 assert.equal(restored.islands[0].size,0);
@@ -57,7 +60,7 @@ assert.equal(restored.islands[1].size,1);
 const oldIds=['red','blue','wood','tree','light','brick','star','ball','sword','hammer','bow','shield'];
 const oldBuild={id:'light',x:258,y:72,z:-51,turn:1,look:'village',team:1,gear:'bow'};
 const oldData={version:2,index:1,found:oldIds,islands:[[],[oldBuild,{...oldBuild,x:259,id:'bow'}],[]]};
-store.set('monster-blocks.worlds.v2',JSON.stringify(oldData));
+store.set(saveKey,JSON.stringify(oldData));
 const upgraded=createBook(oldIds.slice(0,8).map(id=>({id})));
 assert.ok(upgraded.unlocked);
 assert.equal(upgraded.islands[1].size,1);
@@ -65,6 +68,35 @@ assert.deepEqual({...upgraded.islands[1].get('258,72,-51')},{id:'light',x:258,y:
 assert.equal(upgraded.found.size,8);
 assert.ok(upgraded.save());
 assert.ok(createBook(oldIds.slice(0,8).map(id=>({id}))).unlocked);
+
+// Upgrade a full three-island gallery without losing the active island or progress.
+const builds=Array.from({length:12},(_,i)=>[coord([i,0,0])]);
+const legacy={version:2,index:2,unlocked:true,found:['red'],completed:['mission-red'],islands:builds.slice(0,3)};
+store.set(saveKey,JSON.stringify(legacy));
+const expanded=createBook(catalog);
+assert.equal(expanded.index,2);
+assert.equal(expanded.islands.length,12);
+for (let i=3;i<12;i++) {
+  const block=builds[i][0];
+  assert.equal(expanded.islands[i].size,0);
+  expanded.islands[i].set(cellKey(block),block);
+}
+expanded.index=11;
+assert.ok(expanded.save());
+const reloaded=createBook(catalog);
+assert.equal(reloaded.index,11);
+assert.ok(reloaded.unlocked);
+assert.deepEqual([...reloaded.found],legacy.found);
+assert.deepEqual([...reloaded.completed],legacy.completed);
+assert.deepEqual(Array.from(reloaded.islands,m=>Array.from(m.values(),b=>({...b}))),builds);
+
+// An out-of-range active slot must fall back to the previous three-island save.
+store.set(saveKey,JSON.stringify({...legacy,index:12,islands:builds}));
+const fallback=createBook(catalog);
+assert.equal(fallback.index,2);
+assert.equal(fallback.islands.length,12);
+assert.ok(fallback.islands[2].has('2,0,0'));
+assert.equal(fallback.islands[11].size,0);
 localStorage.setItem=()=>{throw new Error('Storage unavailable')};
 assert.equal(restored.save(),false);
-console.log('Vocabulary, shapes, bounds and save recovery passed.');
+console.log('Vocabulary, shapes, bounds, twelve islands and save recovery passed.');

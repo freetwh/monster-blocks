@@ -28,10 +28,13 @@ def check(page, url):
         page.wait_for_selector('#land')
         assert saved() == before
         assert page.evaluate('book.index') == before['index']
-        assert page.evaluate('book.islands.map(m => [...m.values()])') == before['islands']
+        # Old saves expand in memory without replacing either saved copy on load.
+        expected = before['islands'] + [[] for _ in range(12 - len(before['islands']))]
+        assert page.evaluate('book.islands.map(m => [...m.values()])') == expected
 
     def open_island(number):
         page.tap('#gallery')
+        expect(page.locator('#slots .slot')).to_have_count(12)
         page.tap(f'#slots .slot:nth-child({number})')
         assert saved()['index'] == number - 1
 
@@ -163,8 +166,34 @@ def check(page, url):
     page.tap('#resetView')
     reload_island()
     assert saved()['islands'][:2] == [combined, [water, boat]]
+    print('Meadow expansion, continuous ladder and original three projects passed')
+
+    # Build in the last slot, then check that clearing and undoing affect only it.
+    original_islands = saved()['islands'][:3]
+    open_island(12)
+    assert not cells()
+    page.tap('.piece[data-id=blue]')
+    tap(422, 179)
+    blue, = cells()
+    assert blue['id'] == 'blue'
+    reload_island()
+    page.tap('#gallery')
+    expect(page.locator('#slots .slot.current b')).to_have_text('积木岛 12')
+    expect(page.locator('#slots .slot.current img')).to_be_visible()
+    expect(page.locator('#slots .slot.current')).to_be_in_viewport(ratio=1)
+    page.tap('#wipe')
+    expect(page.locator('#wipeQuestion')).to_contain_text('积木岛 12')
+    expect(page.locator('#doWipe')).to_be_in_viewport(ratio=1)
+    page.tap('#doWipe')
+    assert not cells()
+    open_island(3)
+    assert cells() == original_islands[2]
+    open_island(12)
+    page.tap('#undo')
+    assert saved()['islands'] == original_islands + [[] for _ in range(8)] + [[blue]]
+    assert saved()['completed'] == ['mission-boat']
     assert not errors, errors
-    print('Meadow expansion, continuous ladder and all three saved projects passed')
+    print('Twelfth island, resume, preview, clear and isolated undo passed')
 
 
 if __name__ == '__main__':
