@@ -9,7 +9,7 @@ function createBuilder(book, toys) {
   ];
   const words={...vocabulary,'well-done':['Well done!','完成啦！']};
   for (const m of MISSIONS) words[m.id]=[m.en,m.zh];
-  const tool={id:null,turn:0,erase:false};
+  const tool={id:null,turn:0,erase:false,edit:false};
   const world=createWorld($('land'),{tool:()=>tool,tap});
   const islands=book.islands.map(cells=>({cells,past:[],future:[]}));
   let island, lastPlaced;
@@ -91,9 +91,13 @@ function createBuilder(book, toys) {
     notify(forward?'已重做':'已撤销',750);
   }
 
-  // Long press reveals actions only while a piece is being edited.
+  // Edit mode picks one block. A normal long press always removes it directly.
   let selected=null, relocating=false;
   function dismissEdit() {
+    if (tool.edit) {
+      tool.edit=false;
+      markTool();
+    }
     selected=null;
     relocating=false;
     $('editBar').hidden=true;
@@ -102,6 +106,8 @@ function createBuilder(book, toys) {
     world.hidePreview();
   }
   function editPiece(block) {
+    tool.edit=false;
+    markTool();
     selected=block;
     $('selectedIcon').src=imageOf(byId.get(block.id));
     $('dock').hidden=true;
@@ -109,6 +115,13 @@ function createBuilder(book, toys) {
     world.highlight([block]);
     sound.effect(330,570);
   }
+  $('editMode').onclick=()=>{
+    setMoving(false);
+    tool.erase=false;
+    tool.edit=!tool.edit;
+    markTool();
+    notify(tool.edit?'点一块积木，移动、复制或转向':'点草地或积木继续搭',1350);
+  };
   function setMoving(value) {
     world.setPan(value);
     $('panMode').setAttribute('aria-pressed',value);
@@ -257,7 +270,7 @@ function createBuilder(book, toys) {
     $('taskSheet').close();
     finishMission();
     setMoving(false);
-    explain('build','自由搭建，试试长按积木',true);
+    explain('build','点一下搭，长按拆下',true);
   };
 
   function openScenes() {
@@ -290,12 +303,15 @@ function createBuilder(book, toys) {
 
   function tap({block,target,sky},longPress) {
     if (sky) {notify('点取景框回到地面');return;}
-    if (tool.erase) {
+    if (tool.edit) {
+      if (!block) return notify('点一下要编辑的积木');
+      return editPiece(block);
+    }
+    if (tool.erase || (longPress && !selected)) {
       if (!block) {notify('点要拆下来的积木');return;}
       return remove(block);
     }
     if (selected && !relocating) {dismissEdit();return;}
-    if (longPress && block && !relocating) return editPiece(block);
     if (!target) {notify('用双指拖动地图，扩展草地',1300);return;}
     if (!validCell(target) || island.cells.has(cellKey(target))) {
       notify(target.y>=HEIGHT ? '已经搭到最高啦' : '试试另一面吧');
@@ -334,8 +350,9 @@ function createBuilder(book, toys) {
   function markTool() {
     world.hidePreview();
     $('eraser').setAttribute('aria-pressed',tool.erase);
-    $('turnPiece').disabled=tool.erase;
-    for (const el of $('pieces').children) el.setAttribute('aria-pressed',!tool.erase && el.dataset.id===tool.id);
+    $('editMode').setAttribute('aria-pressed',tool.edit);
+    $('turnPiece').disabled=tool.erase || tool.edit;
+    for (const el of $('pieces').children) el.setAttribute('aria-pressed',!tool.erase && !tool.edit && el.dataset.id===tool.id);
   }
   function allowDrag(button, id) {
     let drag;
@@ -357,6 +374,7 @@ function createBuilder(book, toys) {
         setMoving(false);
         if (tool.id!==id) tool.turn=0;
         tool.id=id;
+        tool.edit=false;
         tool.erase=false;
         lastPlaced=null;
         markTool();
@@ -400,6 +418,7 @@ function createBuilder(book, toys) {
       button.onclick=()=>{
         setMoving(false);
         tool.id=id;
+        tool.edit=false;
         tool.erase=false;
         tool.turn=0;
         lastPlaced=null;
@@ -533,7 +552,7 @@ function createBuilder(book, toys) {
     explain('build',island.cells.size?'点积木的面，接着搭':'点草地放第一块',!skipGreeting);
     guide=setTimeout(()=>{
       $('meaning').textContent='双指拖动，草地会变大';
-      guide=setTimeout(()=>{ $('meaning').textContent='长按积木，移动或复制'; },4800);
+      guide=setTimeout(()=>{ $('meaning').textContent='长按积木，直接拆下'; },4800);
     },4500);
   }
   function leave() {

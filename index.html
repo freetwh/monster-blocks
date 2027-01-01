@@ -14,15 +14,15 @@
   <link rel="stylesheet" href="style.css?v=2.0">
   <script defer src="sound.js?v=2.0.3"></script>
   <script defer src="stage.js?v=2.0"></script>
-  <link rel="stylesheet" href="island.css?v=2.2">
+  <link rel="stylesheet" href="island.css?v=2.2.1">
   <script defer src="vendor/three.min.js?v=2.0"></script>
   <script defer src="models.js?v=2.2"></script>
   <script defer src="blocks.js?v=2.2"></script>
   <script defer src="studio.js?v=2.2"></script>
   <script defer src="scenes.js?v=2.2"></script>
   <script defer src="meadow.js?v=2.2"></script>
-  <script defer src="world.js?v=2.2"></script>
-  <script defer src="builder.js?v=2.2"></script>
+  <script defer src="world.js?v=2.2.1"></script>
+  <script defer src="builder.js?v=2.2.1"></script>
   <script defer src="game.js?v=2.2"></script>
 </head>
 <body>
@@ -205,7 +205,7 @@
     </header>
 
     <section id="island" aria-label="自由搭建" hidden>
-      <canvas id="land" aria-label="积木岛，点草地或积木拼接，拖动旋转，长按编辑"></canvas>
+      <canvas id="land" aria-label="积木岛，点草地或积木拼接，拖动旋转，长按拆下积木"></canvas>
       <button id="teacher" aria-label="再听一次">
         <span id="buddy"></span>
         <span class="caption"><strong lang="en" id="phrase">Let's build!</strong><span id="meaning">点草地放积木</span></span>
@@ -236,6 +236,7 @@
         <div id="pieces" role="group" aria-label="选择积木"></div>
         <button class="round" id="nextPieces" aria-label="下一组积木"><svg><use href="#i-forward"/></svg></button>
         <button id="turnPiece" title="积木转向" aria-label="积木转向"><svg><use href="#i-turn"/></svg>转向</button>
+        <button id="editMode" title="编辑积木" aria-label="编辑积木" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 21 21 5q2-2 4 0l2 2q2 2 0 4L11 27l-8 2Zm13-13 6 6M5 21l6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>编辑</button>
       </div>
     </section>
     <dialog class="sheet" id="sceneSheet" aria-labelledby="sceneTitle">

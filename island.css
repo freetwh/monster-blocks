@@ -231,7 +231,7 @@
 #dock .round { color:#934c1d; width:2.33em; height:2.33em; position:relative; flex:none; }
 #dock .round::before { content:''; position:absolute; inset:-.6em -.25em; }
 #pieces { display:flex; gap:.38em; min-width:0; }
-.piece, #turnPiece {
+.piece, #turnPiece, #editMode {
   position:relative;
   height:min(4.1em,14dvh);
   aspect-ratio:1;
@@ -250,9 +250,11 @@
   transform:translateY(-.22em);
 }
 .piece[aria-pressed=true] img { transform:scale(1.08) rotate(-5deg); }
-#turnPiece { color:#fff; background:linear-gradient(#38c2b9,#079980); flex-direction:column; flex:none; box-shadow:0 .15em #027968; gap:.15em; line-height:1; }
+#turnPiece, #editMode { color:#fff; background:linear-gradient(#38c2b9,#079980); flex-direction:column; flex:none; box-shadow:0 .15em #027968; gap:.15em; line-height:1; }
+#editMode { background:linear-gradient(#49aff6,#1473d0); box-shadow:0 .15em #104fa1; }
+#editMode[aria-pressed=true] { background:#fa6f46; box-shadow:0 .15em #ce3f24; }
 #turnPiece:disabled { opacity:.52; }
-#turnPiece svg { width:1.8em; height:1.8em; }
+#turnPiece svg, #editMode svg { width:1.8em; height:1.8em; }
 #slots { grid-template-columns:repeat(3,1fr); }
 #projects { max-width:39em; }
 .slot { padding:.5em; font-weight:600; }

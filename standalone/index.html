@@ -691,7 +691,7 @@ header button { pointer-events: auto; }
 #dock .round { color:#934c1d; width:2.33em; height:2.33em; position:relative; flex:none; }
 #dock .round::before { content:''; position:absolute; inset:-.6em -.25em; }
 #pieces { display:flex; gap:.38em; min-width:0; }
-.piece, #turnPiece {
+.piece, #turnPiece, #editMode {
   position:relative;
   height:min(4.1em,14dvh);
   aspect-ratio:1;
@@ -710,9 +710,11 @@ header button { pointer-events: auto; }
   transform:translateY(-.22em);
 }
 .piece[aria-pressed=true] img { transform:scale(1.08) rotate(-5deg); }
-#turnPiece { color:#fff; background:linear-gradient(#38c2b9,#079980); flex-direction:column; flex:none; box-shadow:0 .15em #027968; gap:.15em; line-height:1; }
+#turnPiece, #editMode { color:#fff; background:linear-gradient(#38c2b9,#079980); flex-direction:column; flex:none; box-shadow:0 .15em #027968; gap:.15em; line-height:1; }
+#editMode { background:linear-gradient(#49aff6,#1473d0); box-shadow:0 .15em #104fa1; }
+#editMode[aria-pressed=true] { background:#fa6f46; box-shadow:0 .15em #ce3f24; }
 #turnPiece:disabled { opacity:.52; }
-#turnPiece svg { width:1.8em; height:1.8em; }
+#turnPiece svg, #editMode svg { width:1.8em; height:1.8em; }
 #slots { grid-template-columns:repeat(3,1fr); }
 #projects { max-width:39em; }
 .slot { padding:.5em; font-weight:600; }
@@ -1082,7 +1084,7 @@ header button { pointer-events: auto; }
     </header>
 
     <section id="island" aria-label="自由搭建" hidden>
-      <canvas id="land" aria-label="积木岛，点草地或积木拼接，拖动旋转，长按编辑"></canvas>
+      <canvas id="land" aria-label="积木岛，点草地或积木拼接，拖动旋转，长按拆下积木"></canvas>
       <button id="teacher" aria-label="再听一次">
         <span id="buddy"></span>
         <span class="caption"><strong lang="en" id="phrase">Let's build!</strong><span id="meaning">点草地放积木</span></span>
@@ -1113,6 +1115,7 @@ header button { pointer-events: auto; }
         <div id="pieces" role="group" aria-label="选择积木"></div>
         <button class="round" id="nextPieces" aria-label="下一组积木"><svg><use href="#i-forward"/></svg></button>
         <button id="turnPiece" title="积木转向" aria-label="积木转向"><svg><use href="#i-turn"/></svg>转向</button>
+        <button id="editMode" title="编辑积木" aria-label="编辑积木" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 21 21 5q2-2 4 0l2 2q2 2 0 4L11 27l-8 2Zm13-13 6 6M5 21l6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>编辑</button>
       </div>
     </section>
     <dialog class="sheet" id="sceneSheet" aria-labelledby="sceneTitle">
@@ -6710,9 +6713,9 @@ function createWorld(canvas, handlers) {
   }
   function preview(x,y) {
     const {block,target} = pick(x,y);
-    const {id,turn,erase}=handlers.tool();
-    const cell=erase ? block : target;
-    if (!cell || !validCell(cell) || (!erase && cells.has(cellKey(cell)))) {
+    const {id,turn,erase,edit}=handlers.tool();
+    const cell=erase || edit ? block : target;
+    if (!cell || !validCell(cell) || (!erase && !edit && cells.has(cellKey(cell)))) {
       hidePreview();
       return false;
     }
@@ -6722,7 +6725,8 @@ function createWorld(canvas, handlers) {
     ghost.rotation.y=turn*Math.PI/2;
     ghost.scale.setScalar(erase ? 1.02 : 1);
     outline.position.set(cell.x,cell.y+.5,cell.z);
-    ghost.visible=outline.visible=true;
+    ghost.visible=!edit;
+    outline.visible=true;
     invalidate();
     return true;
   }
@@ -6767,11 +6771,12 @@ function createWorld(canvas, handlers) {
     if (press.pan) return;
     preview(x,y);
     timer=setTimeout(()=>{
-      if (press && !press.drag && pick(x,y).block) {
-        press=null;
-        handlers.tap(pick(x,y),true);
-        hidePreview();
-      }
+      if (!press || press.drag) return;
+      const hit=pick(x,y);
+      // Consume the hold so lifting the finger can't place a replacement.
+      press=null;
+      hidePreview();
+      if (hit.block) handlers.tap(hit,true);
     },520);
   });
   canvas.addEventListener('pointermove',e=>{
@@ -6864,7 +6869,7 @@ function createBuilder(book, toys) {
   ];
   const words={...vocabulary,'well-done':['Well done!','完成啦！']};
   for (const m of MISSIONS) words[m.id]=[m.en,m.zh];
-  const tool={id:null,turn:0,erase:false};
+  const tool={id:null,turn:0,erase:false,edit:false};
   const world=createWorld($('land'),{tool:()=>tool,tap});
   const islands=book.islands.map(cells=>({cells,past:[],future:[]}));
   let island, lastPlaced;
@@ -6946,9 +6951,13 @@ function createBuilder(book, toys) {
     notify(forward?'已重做':'已撤销',750);
   }
 
-  // Long press reveals actions only while a piece is being edited.
+  // Edit mode picks one block. A normal long press always removes it directly.
   let selected=null, relocating=false;
   function dismissEdit() {
+    if (tool.edit) {
+      tool.edit=false;
+      markTool();
+    }
     selected=null;
     relocating=false;
     $('editBar').hidden=true;
@@ -6957,6 +6966,8 @@ function createBuilder(book, toys) {
     world.hidePreview();
   }
   function editPiece(block) {
+    tool.edit=false;
+    markTool();
     selected=block;
     $('selectedIcon').src=imageOf(byId.get(block.id));
     $('dock').hidden=true;
@@ -6964,6 +6975,13 @@ function createBuilder(book, toys) {
     world.highlight([block]);
     sound.effect(330,570);
   }
+  $('editMode').onclick=()=>{
+    setMoving(false);
+    tool.erase=false;
+    tool.edit=!tool.edit;
+    markTool();
+    notify(tool.edit?'点一块积木，移动、复制或转向':'点草地或积木继续搭',1350);
+  };
   function setMoving(value) {
     world.setPan(value);
     $('panMode').setAttribute('aria-pressed',value);
@@ -7112,7 +7130,7 @@ function createBuilder(book, toys) {
     $('taskSheet').close();
     finishMission();
     setMoving(false);
-    explain('build','自由搭建，试试长按积木',true);
+    explain('build','点一下搭，长按拆下',true);
   };
 
   function openScenes() {
@@ -7145,12 +7163,15 @@ function createBuilder(book, toys) {
 
   function tap({block,target,sky},longPress) {
     if (sky) {notify('点取景框回到地面');return;}
-    if (tool.erase) {
+    if (tool.edit) {
+      if (!block) return notify('点一下要编辑的积木');
+      return editPiece(block);
+    }
+    if (tool.erase || (longPress && !selected)) {
       if (!block) {notify('点要拆下来的积木');return;}
       return remove(block);
     }
     if (selected && !relocating) {dismissEdit();return;}
-    if (longPress && block && !relocating) return editPiece(block);
     if (!target) {notify('用双指拖动地图，扩展草地',1300);return;}
     if (!validCell(target) || island.cells.has(cellKey(target))) {
       notify(target.y>=HEIGHT ? '已经搭到最高啦' : '试试另一面吧');
@@ -7189,8 +7210,9 @@ function createBuilder(book, toys) {
   function markTool() {
     world.hidePreview();
     $('eraser').setAttribute('aria-pressed',tool.erase);
-    $('turnPiece').disabled=tool.erase;
-    for (const el of $('pieces').children) el.setAttribute('aria-pressed',!tool.erase && el.dataset.id===tool.id);
+    $('editMode').setAttribute('aria-pressed',tool.edit);
+    $('turnPiece').disabled=tool.erase || tool.edit;
+    for (const el of $('pieces').children) el.setAttribute('aria-pressed',!tool.erase && !tool.edit && el.dataset.id===tool.id);
   }
   function allowDrag(button, id) {
     let drag;
@@ -7212,6 +7234,7 @@ function createBuilder(book, toys) {
         setMoving(false);
         if (tool.id!==id) tool.turn=0;
         tool.id=id;
+        tool.edit=false;
         tool.erase=false;
         lastPlaced=null;
         markTool();
@@ -7255,6 +7278,7 @@ function createBuilder(book, toys) {
       button.onclick=()=>{
         setMoving(false);
         tool.id=id;
+        tool.edit=false;
         tool.erase=false;
         tool.turn=0;
         lastPlaced=null;
@@ -7388,7 +7412,7 @@ function createBuilder(book, toys) {
     explain('build',island.cells.size?'点积木的面，接着搭':'点草地放第一块',!skipGreeting);
     guide=setTimeout(()=>{
       $('meaning').textContent='双指拖动，草地会变大';
-      guide=setTimeout(()=>{ $('meaning').textContent='长按积木，移动或复制'; },4800);
+      guide=setTimeout(()=>{ $('meaning').textContent='长按积木，直接拆下'; },4800);
     },4500);
   }
   function leave() {

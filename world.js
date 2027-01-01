@@ -330,9 +330,9 @@ function createWorld(canvas, handlers) {
   }
   function preview(x,y) {
     const {block,target} = pick(x,y);
-    const {id,turn,erase}=handlers.tool();
-    const cell=erase ? block : target;
-    if (!cell || !validCell(cell) || (!erase && cells.has(cellKey(cell)))) {
+    const {id,turn,erase,edit}=handlers.tool();
+    const cell=erase || edit ? block : target;
+    if (!cell || !validCell(cell) || (!erase && !edit && cells.has(cellKey(cell)))) {
       hidePreview();
       return false;
     }
@@ -342,7 +342,8 @@ function createWorld(canvas, handlers) {
     ghost.rotation.y=turn*Math.PI/2;
     ghost.scale.setScalar(erase ? 1.02 : 1);
     outline.position.set(cell.x,cell.y+.5,cell.z);
-    ghost.visible=outline.visible=true;
+    ghost.visible=!edit;
+    outline.visible=true;
     invalidate();
     return true;
   }
@@ -387,11 +388,12 @@ function createWorld(canvas, handlers) {
     if (press.pan) return;
     preview(x,y);
     timer=setTimeout(()=>{
-      if (press && !press.drag && pick(x,y).block) {
-        press=null;
-        handlers.tap(pick(x,y),true);
-        hidePreview();
-      }
+      if (!press || press.drag) return;
+      const hit=pick(x,y);
+      // Consume the hold so lifting the finger can't place a replacement.
+      press=null;
+      hidePreview();
+      if (hit.block) handlers.tap(hit,true);
     },520);
   });
   canvas.addEventListener('pointermove',e=>{

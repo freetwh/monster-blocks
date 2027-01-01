@@ -35,15 +35,10 @@ def check(page, url):
         page.tap(f'#slots .slot:nth-child({number})')
         assert saved()['index'] == number - 1
 
-    def hold(x, y):
-        # Playwright exposes tap for touch. Use the shared pointer handler
-        # for a sustained press and wait for the actual editing controls.
-        page.mouse.move(x, y)
-        page.mouse.down()
-        try:
-            page.wait_for_selector('#editBar')
-        finally:
-            page.mouse.up()
+    def edit(x, y):
+        page.tap('#editMode')
+        page.touchscreen.tap(x, y)
+        page.wait_for_selector('#editBar')
 
     # Unlock with only the original twelve choices. Presets and the boat task
     # exercise persistence of later pieces absent from this collection.
@@ -55,14 +50,14 @@ def check(page, url):
     tap = page.touchscreen.tap
     page.tap('.piece[data-id=arch]')
     tap(422, 179)
-    hold(422, 165)
+    edit(422, 165)
     page.tap('#rotateOne')
     page.tap('#copyOne')
     tap(467, 192)
     original, copy = cells()
     assert original == dict(id='arch', x=0, y=0, z=0, turn=1)
     assert copy == dict(original, x=2)
-    hold(467, 176)
+    edit(467, 176)
     page.tap('#moveOne')
     tap(377, 166)
     moved = dict(original, x=-2)
@@ -71,7 +66,41 @@ def check(page, url):
     assert cells() == [original, copy]
     page.tap('#redo')
     assert cells() == [original, moved]
-    print('Long press, rotation, copy, move and edit history passed')
+    print('Edit mode, rotation, copy, move and edit history passed')
+
+    # Stack a piece, then hold on it. Playwright uses the shared mouse pointer
+    # path for sustained presses because its touch API only provides tap.
+    tap(422, 157)
+    stack = cells()
+    assert stack[:2] == [original, moved] and len(stack) == 3 and stack[-1]['y'] == 1
+    page.mouse.move(422, 153)
+    page.mouse.down()
+    try:
+        page.wait_for_timeout(300)
+        assert cells() == stack
+        page.wait_for_timeout(350)
+        assert cells() == [original, moved]
+        # The lower piece is under the same pointer. A second interval must
+        # not erase it while the button is still held down.
+        page.wait_for_timeout(550)
+        assert cells() == [original, moved]
+        expect(page.locator('#editBar')).to_be_hidden()
+    finally:
+        page.mouse.up()
+    assert cells() == [original, moved]
+    page.tap('#undo')
+    assert cells() == stack
+    page.tap('#redo')
+    assert cells() == [original, moved]
+    page.tap('#undo')
+    page.mouse.move(422, 153)
+    page.mouse.down()
+    page.mouse.move(458, 153)
+    page.wait_for_timeout(650)
+    page.mouse.up()
+    assert cells() == stack
+    expect(page.locator('#editBar')).to_be_hidden()
+    print('Long press removes once, release, undo, redo and drag cancellation passed')
 
     existing = cells()
     page.tap('#scenes')
